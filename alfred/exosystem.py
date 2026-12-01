@@ -1470,11 +1470,11 @@ class ExoSystem:
         miniobj = MiniExoSystem(self)
 
         if self.cores == 0:
-            _init_worker(miniobj)
             ctx = nullcontext()
         else:
             ctx = mp.get_context('spawn').Pool(processes = self.cores, initializer = _init_worker, initargs = (miniobj,))
 
+        _init_worker(miniobj)
         log_like({z: pos[0][self.parnames[z]] for z in self.parnames}) #initializes things and seems to suppress red-blue warnings
 
         with ctx as pool:
@@ -1693,7 +1693,6 @@ class ExoSystem:
         miniobj = MiniExoSystem(self)
 
         if self.cores == 0:
-            _init_worker(miniobj)
             ctx = nullcontext()
         else:
             ctx = mp.get_context('spawn').Pool(processes = self.cores, initializer = _init_worker, initargs = (miniobj,))
@@ -1702,6 +1701,7 @@ class ExoSystem:
 
         state = self.samples[-1]
 
+        _init_worker(miniobj)
         log_like({z: state[0][self.parnames[z]] for z in self.parnames}) #initializes things and seems to suppress red-blue warnings
 
         burnin = 0
