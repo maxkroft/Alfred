@@ -4861,6 +4861,7 @@ class ExoSystem:
 
         self.samples = self.samples[num_steps:]
         self.log_likes = self.log_likes[num_steps:]
+        self.lin_par = self.lin_par[num_steps:]
 
         if save_samples:
 
