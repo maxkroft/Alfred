@@ -1970,14 +1970,14 @@ class ExoSystem:
                         e = y['secw {0}'.format(i+1)]**2 + y['sesw {0}'.format(i+1)]**2
                         self.dres['e {0}'.format(i+1)] = e
 
-                        w = np.arctan2(y['sesw {0}'.format(i+1)], y['secw {0}'.format(i+1)])
+                        w = np.arctan2(y['sesw {0}'.format(i+1)], y['secw {0}'.format(i+1)])%(2*np.pi)
                         self.dres['w {0}'.format(i+1)] = w
 
                     else:
 
                         e = y['se {0}'.format(i+1)]**2
                         self.dres['e {0}'.format(i+1)] = e
-                        w = np.arctan2(y['sw {0}'.format(i+1)], y['cw {0}'.format(i+1)])
+                        w = np.arctan2(y['sw {0}'.format(i+1)], y['cw {0}'.format(i+1)])%(2*np.pi)
                         self.dres['w {0}'.format(i+1)] = w
 
                 else:
@@ -2007,7 +2007,7 @@ class ExoSystem:
                         rhop = mp / (4/3 * np.pi * rp**3) * earthmearthr3_to_gcm3
                         self.dres['rhop {0}'.format(i+1)] = rhop
 
-                        omega = np.arctan2(y['somega {0}'.format(i+1)], y['comega {0}'.format(i+1)])
+                        omega = np.arctan2(y['somega {0}'.format(i+1)], y['comega {0}'.format(i+1)])%(2*np.pi)
                         self.dres['omega {0}'.format(i+1)] = omega
 
                     else:
@@ -2015,7 +2015,7 @@ class ExoSystem:
                         inc = np.arccos(1-2*(y['sico {0}'.format(i+1)]**2 + y['siso {0}'.format(i+1)]**2))*180/np.pi
                         self.dres['i {0}'.format(i+1)] = inc
 
-                        omega = np.arctan2(y['siso {0}'.format(i+1)], y['sico {0}'.format(i+1)])
+                        omega = np.arctan2(y['siso {0}'.format(i+1)], y['sico {0}'.format(i+1)])%(2*np.pi)
                         self.dres['omega {0}'.format(i+1)] = omega
 
                     k = 29785.326 * np.sin(inc*np.pi/180) / np.sqrt(1-e**2) * (p*d_to_yr)**(-1/3) * q/(1+q)**(2/3) * mstar**(1/3)
@@ -5188,7 +5188,7 @@ def calc_m_from_k(p: np.typing.ArrayLike, k: np.typing.ArrayLike, e: np.typing.A
         b = earthm_to_msun / mstar
         c = (k * np.sqrt(1-e**2) / 0.08946 / sini)**(-3/2) * p**(-1/2) / mstar
 
-        m = b**2 / (3*c**2) + (2*b**6 + 18*b**3*c**2 + 3*np.sqrt(3)*np.sqrt(4*b**3*c**6 + 27*c**8) + 27*c**4)**(1/3) / (3*2**(1/3)*c**2) - 2**(1/3)*(-b**4 - 6*b*c**2) / (3*c**2*(2*b**6 + 18*b**3*c**2 + 3*np.sqrt(3)*np.sqrt(4*b**3*c**6 + 27*c**8) + 27*c**4)**(1/3))  
+        m = b**2 / (3*c**2) + (2*b**6 + 18*b**3*c**2 + 3*np.sqrt(3)*np.sqrt(4*b**3*c**6 + 27*c**8) + 27*c**4)**(1/3) / (3*2**(1/3)*c**2) - 2**(1/3)*(-b**4 - 6*b*c**2) / (3*c**2*(2*b**6 + 18*b**3*c**2 + 3*np.sqrt(3)*np.sqrt(4*b**3*c**6 + 27*c**8) + 27*c**4)**(1/3))
 
         return m
 
@@ -5368,7 +5368,7 @@ def get_transit_params(par: dict, i: int, shape: tuple = ()) -> np.typing.NDArra
     
     elif 'log(K) {0}'.format(i) in par and 'rstar' in par:
         ms = np.exp(par['log(rhostar)']) * 4/3*np.pi * par['rstar']**3 * gcm3rsun3_to_msun
-        mp = calc_m_from_k(p, np.exp(par['log(K) {0}'.format(i)]), e, inc, ms)*earthm_to_msun
+        mp = calc_m_from_k(p, np.exp(par['log(K) {0}'.format(i)]), e, inc*np.pi/180, ms)*earthm_to_msun
         ar = ((ms+mp) * (p*d_to_yr)**2)**(1/3)*au_to_rsun / par['rstar']
 
     else:
