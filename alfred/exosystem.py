@@ -477,7 +477,7 @@ class ExoSystem:
             parallel: bool | int | Literal['auto'] = False, sampler_type: Literal['emcee','zeus'] = 'emcee', min_nrun: int = 500, ntau: int = 50,
             dtau: float = 0.01, nwalk: int = 0, use_priors = False, fit_ld = False, fit_rhostar = False, sigma_clip: float = 5,
             lc_supersample_size: int = 600, rv_bkg_order: int = 0, star_run: str = None, save_samples = False, show_plots = True,
-            skip_state_check = False, conv_check_inter: int = 100) -> None:
+            skip_state_check = False, conv_check_inter: int = 100, thin = 20) -> None:
         """Fit the light curve, RV, and/or stellar data for this ExoSystem using MCMC.
         
         Parameter optimization is done with scipy minimize before running MCMC. Additionally, when fitting transits to the light curves,
@@ -575,6 +575,9 @@ class ExoSystem:
                 fully explore the space. Only set to True if you keep getting initial state check errors after burn in. Default is False.
 
             conv_check_inter (int, optional): Number of MCMC steps between convergence checks. Default is 100.
+
+            thin (int, optional): Factor by which to thin the flattened MCMC samples. For instance, thin = 20 would mean that every 20th sample is kept.
+            To keep every sample in the flattened chains, use thin = 1. Default is 20.
         """
 
         from astropy.table import Table
@@ -597,6 +600,7 @@ class ExoSystem:
         self.sampler_type = sampler_type
         self.lc_supersample_size = lc_supersample_size
         self.conv_check_inter = conv_check_inter
+        self.thin = thin
 
 
         if self.fit_transit and not np.any(self.is_transit):
@@ -1769,6 +1773,10 @@ class ExoSystem:
 
             self.log_likes = self.sampler.get_log_prob(discard = burnin)
 
+            self.lin_par = self.sampler.get_blobs(discard = burnin)
+            if self.lin_par is not None:
+                self.lin_par = self.lin_par[:self.samples.shape[0]]
+
         if save_samples:
 
             self.save_samples(name)
@@ -1786,14 +1794,19 @@ class ExoSystem:
 
 
     def flatten_chains(self):
-        """Flattens and thins by a factor of 20 ExoSystem.samples and ExoSystem.log_likes. Stores these as ExoSystem.flat_samples and ExoSystem.flat_log_likes, respectively.
+        """Flattens and thins by a factor of thin (from fit options) ExoSystem.samples and ExoSystem.log_likes. Stores these as ExoSystem.flat_samples and
+        ExoSystem.flat_log_likes, respectively. Also, thins the linear parameters.
         """
 
         shape = self.samples.shape
         self.flat_samples = np.reshape(self.samples, (shape[0]*shape[1], shape[2]))
+        self.flat_samples = self.flat_samples[self.thin-1::self.thin]
 
         shape = self.log_likes.shape
         self.flat_log_likes = np.reshape(self.log_likes, (shape[0]*shape[1]))
+        self.flat_log_likes = self.flat_log_likes[self.thin-1::self.thin]
+
+        self.lin_par = self.lin_par = self.lin_par[self.thin-1::self.thin]
 
 
     def make_results(self, name: str):
@@ -2121,7 +2134,7 @@ class ExoSystem:
         self.restab = tab
         tab.write(self.direc+'Results/'+name+'.txt', format = 'ascii.fixed_width_two_line', overwrite = True, delimiter = '|', delimiter_pad = ' ', bookend = True)
 
-        run_settings = {'fit_transit': self.fit_transit, 'fit_rv': self.fit_rv, 'fit_gaia': self.fit_gaia, 'fit_star': self.fit_star, 'fit_ld': self.fit_ld, 'use_priors': self.use_priors, 'lc_supersample_size': self.lc_supersample_size}
+        run_settings = {'fit_transit': self.fit_transit, 'fit_rv': self.fit_rv, 'fit_gaia': self.fit_gaia, 'fit_star': self.fit_star, 'fit_ld': self.fit_ld, 'use_priors': self.use_priors, 'lc_supersample_size': self.lc_supersample_size, 'thin': self.thin}
         if self.use_priors:
             run_settings['fixed'] = self.fixed
 
@@ -2469,6 +2482,8 @@ class ExoSystem:
         if self.use_priors:
             self.fixed = run_settings['fixed']
         self.fit_planets = self.fit_transit or self.fit_rv or self.fit_gaia
+        if 'thin' in run_settings:
+            self.thin = run_settings['thin']
 
 
     def delete_run(self, name: str):
@@ -2510,9 +2525,6 @@ class ExoSystem:
 
         if os.path.exists(self.direc+'Results/'+name+'.txt'):
             os.remove(self.direc+'Results/'+name+'.txt')
-
-        if os.path.isdir(self.direc+'multinest chains/'+name):
-            shutil.rmtree(self.direc+'multinest chains/'+name)
 
 
     def initialize_ttvs(self, name: str):
