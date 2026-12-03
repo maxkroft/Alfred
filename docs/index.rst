@@ -64,6 +64,10 @@ Future Features Wishlist
 Changelog
 +++++++++
 
+**1.3.2 (2026-December-3)**
+
+* Critical fix to loading an existing init star file to the GUI.
+
 **1.3.1 (2026-December-3)**
 
 * Update to better support standard Gaia DR4 epoch astrometry formatting for a single object.

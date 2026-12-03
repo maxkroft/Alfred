@@ -1533,7 +1533,11 @@ class PhotFrame(ctk.CTkFrame):
 
         photoptions = ['Gaia G','Gaia BP','Gaia RP','2MASS J','2MASS H','2MASS K','Wise 1','Wise 2','Wise 3','SDSS u','SDSS g','SDSS r','SDSS i','SDSS z','U','B','V','R','I','TESS']
 
-        self.band = CheckDropDown(self, photoptions, data['Parameter'])
+        phot_convert = {'G': 'Gaia G', 'BP': 'Gaia BP', 'RP': 'Gaia RP', 'J': '2MASS J', 'H': '2MASS H', 'K': '2MASS K',
+                        'W1': 'Wise 1', 'W2': 'Wise 2', 'W3': 'Wise 3', 'u': 'SDSS u', 'g': 'SDSS g', 'r': 'SDSS r', 'i': 'SDSS i', 'z': 'SDSS z',
+                        'U': 'U', 'B': 'B', 'V': 'V', 'R': 'R', 'I': 'I','TESS': 'TESS'}
+
+        self.band = CheckDropDown(self, photoptions, phot_convert[data['Parameter']])
         self.band.grid(row = 0, column = 0, sticky = 'nsew')
 
         valuelabel = ctk.CTkLabel(self, text = 'Value', font = (font, 18, 'bold'))
