@@ -64,6 +64,11 @@ Future Features Wishlist
 Changelog
 +++++++++
 
+**1.3.1 (2026-December-3)**
+
+* Update to better support standard Gaia DR4 epoch astrometry formatting for a single object.
+* Improvements to astrometry plotting.
+
 **1.3.0 (2026-November-18)**
 
 * Now supports fitting Gaia DR4 epoch astrometry simultaneous with everything else!

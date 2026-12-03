@@ -416,12 +416,9 @@ class ExoSystem:
                 gdata = Table.read(self.direc+fname)
 
                 self.tg_ref = 2457936.875-2450000
-                
-                i = np.where(gdata['source_id'] == tab_gaia['Source ID'][0])[0]
-                gdata = gdata[i]
 
-                self.ra = gdata['ra0'][0]
-                self.dec = gdata['dec0'][0]
+                self.ra = tab_gaia['RA'][0]
+                self.dec = tab_gaia['Dec'][0]
 
                 self.tg = []
                 self.gal = []
@@ -4558,14 +4555,9 @@ class ExoSystem:
         gmorbra_pl, gmorbdec_pl = self._gaiam['gmorbra_pl'], self._gaiam['gmorbdec_pl']
         xpts, ypts = self._gaiam['xpts'], self._gaiam['ypts']
 
-        ax[1].scatter((self.gal-gmtot)*np.sin(self.psi) + gmra, (self.gal-gmtot)*np.cos(self.psi) + gmdec, marker = '.', c = 'black', s = 100, zorder = 4, alpha = 0.5)
-
-        for i in range(len(self.tg)):
-            ax[1].plot(gmerrorbars[:,i]*np.sin(self.psi[i]) + gmra[i], gmerrorbars[:,i]*np.cos(self.psi[i]) + gmdec[i], c = 'black', linewidth = 2, zorder = 3, alpha = 0.5)
-
-        ax[1].plot(gmorbra, gmorbdec, color = 'mediumseagreen', linewidth = 2, zorder = 2, label = 'Full Model')
+        ax[1].plot(gmorbra, gmorbdec, color = 'mediumseagreen', linewidth = 2, zorder = 4, label = 'Full Model')
         for i in range(len(gmorbra_draws)):
-            ax[1].plot(gmorbra_draws[i], gmorbdec_draws[i], color = 'darkseagreen', linewidth = 1, zorder = 1, alpha = 0.05)
+            ax[1].plot(gmorbra_draws[i], gmorbdec_draws[i], color = 'darkseagreen', linewidth = 1, zorder = 2, alpha = 0.05)
 
         ax[1].scatter(0, 0, c = '#4287f5', marker = '*', s = 150, zorder = 3)
 
@@ -4599,7 +4591,7 @@ class ExoSystem:
 
             ax[1].scatter(xpts[j][0], ypts[j][0], c = "#4287f5", marker = 'x', linewidths = 2, s = 100, zorder = 3, label = '$\\omega$' if j == 0 else None)
             ax[1].scatter(xpts[j][2], ypts[j][2], c = '#4287f5', marker = '+', linewidths = 2, s = 100, zorder = 3, label = '\u260A' if j == 0 else None)
-            ax[1].plot(xpts[j][2:], ypts[j][2:], c = 'gray', linestyle = '--', linewidth = 1, zorder = 2, label = 'Line of Nodes' if j == 0 else None)
+            ax[1].plot(xpts[j][2:], ypts[j][2:], c = '#4287f5', linestyle = '--', linewidth = 2, zorder = 2, label = 'Line of Nodes' if j == 0 else None)
 
 
         xl, yl = ax[1].get_xlim(), ax[1].get_ylim()
@@ -4611,6 +4603,27 @@ class ExoSystem:
         ax[1].invert_xaxis()
         ax[1].set_aspect('equal')
 
+        binidx = [[0]]
+        for i in range(1,len(self.tg)):
+
+            if (self.tg[i]-self.tg[binidx[-1][0]])*24 <= 1:
+                binidx[-1].append(i)
+
+            else:
+                binidx.append([i])
+
+        bingmra = [np.mean(((self.gal-gmtot)*np.sin(self.psi) + gmra)[binidx[i]]) for i in range(len(binidx))]
+        bingmdec = [np.mean(((self.gal-gmtot)*np.cos(self.psi) + gmdec)[binidx[i]]) for i in range(len(binidx))]
+        binerr = np.array([[np.mean((self.gal-gmtot)[binidx[i]])-np.sqrt(np.sum(self.galerr[binidx[i]]**2))/len(binidx[i]) for i in range(len(binidx))], [np.mean((self.gal-gmtot)[binidx[i]])+np.sqrt(np.sum(self.galerr[binidx[i]]**2))/len(binidx[i]) for i in range(len(binidx))]])
+        binerrra = [binerr[:,i]*np.sin(np.mean(self.psi[binidx[i]])) + np.mean(gmra[binidx[i]]) for i in range(len(binidx))]
+        binerrdec = [binerr[:,i]*np.cos(np.mean(self.psi[binidx[i]])) + np.mean(gmdec[binidx[i]]) for i in range(len(binidx))]
+
+        ax[1].scatter(bingmra, bingmdec, marker = '.', c = 'black', s = 100, zorder = 1, alpha = 0.25)
+
+        for i in range(len(binerrra)):
+            ax[1].plot(binerrra[i], binerrdec[i], c = 'black', linewidth = 2, zorder = 0, alpha = 0.25)
+
+    
         ax[1].legend(fontsize = 10, ncols = 4, loc = 'upper center', framealpha = 0.7, borderpad = 0.3)
         ax[1].tick_params(axis = 'both', labelsize = 15)
         ax[1].set_title('Astrometric Orbit', fontsize = 20)

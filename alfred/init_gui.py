@@ -2473,16 +2473,6 @@ class InitGaiaGUI(InitGUI):
         self.filename = ctk.CTkEntry(self.file_frame, font = (font, 18), justify = 'center', textvariable = ctk.StringVar(value = self.data['File']))
         self.filename.grid(row = 1, column = 0, pady = 10, sticky = 'nsew')
 
-        self.sourceid_frame = ctk.CTkFrame(self.items_frame)
-        self.sourceid_frame.grid_rowconfigure([0,1,2], weight = 1)
-        self.sourceid_label = ctk.CTkLabel(self.sourceid_frame, text = 'Gaia ID', font = (font, 18, 'bold'))
-        self.sourceid_label.grid(row = 0, column = 0, pady = (10,0), sticky = 'nsew')
-        self.sourceid_desc = ctk.CTkLabel(self.sourceid_frame, text = 'Number Only', font = (font, 18))
-        self.sourceid_desc.grid(row = 1, column = 0, pady = (10,0), sticky = 'nsew')
-        self.sourceid_var = ctk.StringVar(value = self.data['Source ID'])
-        self.sourceid = IntEntry(self.sourceid_frame, min_val = 0, textvariable = self.sourceid_var, font = (font, 18), justify = 'center')
-        self.sourceid.grid(row = 2, column = 0, pady = 10, sticky = 'nsew')
-
         self.timecol_frame = ctk.CTkFrame(self.items_frame)
         self.timecol_frame.grid_rowconfigure([0,1], weight = 1)
         self.timecol_label = ctk.CTkLabel(self.timecol_frame, text = 'Time Column', font = (font, 18, 'bold'))
@@ -2512,6 +2502,7 @@ class InitGaiaGUI(InitGUI):
         self.offset.grid(row = 1, column = 0, pady = 10, sticky = 'nsew')
 
         self.errscale_frame = ctk.CTkFrame(self.items_frame)
+        self.errscale_frame.grid(row = 0, column = 2, padx = 10, pady = (10,0), sticky = 'nsew')
         self.errscale_frame.grid_rowconfigure([0,1], weight = 1)
         self.errscale_label = ctk.CTkLabel(self.errscale_frame, text = 'Error Scale', font = (font, 18, 'bold'))
         self.errscale_label.grid(row = 0, column = 0, pady = (10,0), sticky = 'nsew')
@@ -2537,6 +2528,7 @@ class InitGaiaGUI(InitGUI):
         self.plxfcol.grid(row = 2, column = 0, pady = 10, sticky = 'nsew')
 
         self.ra_frame = ctk.CTkFrame(self.items_frame)
+        self.ra_frame.grid(row = 1, column = 0, padx = 10, pady = (10,0), sticky = 'nsew')
         self.ra_frame.grid_rowconfigure([0,1], weight = 1)
         self.ra_label = ctk.CTkLabel(self.ra_frame, text = 'RA (deg)', font = (font, 18, 'bold'))
         self.ra_label.grid(row = 0, column = 0, pady = (10,0), sticky = 'nsew')
@@ -2544,6 +2536,7 @@ class InitGaiaGUI(InitGUI):
         self.ra.grid(row = 1, column = 0, pady = 10, sticky = 'nsew')
 
         self.dec_frame = ctk.CTkFrame(self.items_frame)
+        self.dec_frame.grid(row = 1, column = 1, padx = 10, pady = (10,0), sticky = 'nsew')
         self.dec_frame.grid_rowconfigure([0,1], weight = 1)
         self.dec_label = ctk.CTkLabel(self.dec_frame, text = 'Dec (deg)', font = (font, 18, 'bold'))
         self.dec_label.grid(row = 0, column = 0, pady = (10,0), sticky = 'nsew')
@@ -2554,7 +2547,7 @@ class InitGaiaGUI(InitGUI):
         self.tref_frame.grid_rowconfigure([0,1], weight = 1)
         self.tref_label = ctk.CTkLabel(self.tref_frame, text = 'Reference Time (BJD)', font = (font, 18, 'bold'))
         self.tref_label.grid(row = 0, column = 0, pady = (10,0), sticky = 'nsew')
-        self.tref_desc = ctk.CTkLabel(self.tref_frame, text = 'For RA and Dec', font = (font, 18))
+        self.tref_desc = ctk.CTkLabel(self.tref_frame, text = 'For Proper Motion', font = (font, 18))
         self.tref_desc.grid(row = 1, column = 0, pady = (10,0), sticky = 'nsew')
         self.tref = FloatEntry(self.tref_frame, textvariable = ctk.StringVar(value = '' if np.isnan(self.data['Ref Time']) else self.data['Ref Time']), font = (font, 18), justify = 'center')
         self.tref.grid(row = 2, column = 0, pady = 10, sticky = 'nsew')
@@ -2579,34 +2572,23 @@ class InitGaiaGUI(InitGUI):
         self.psicol_frame.grid_forget()
         self.plxfcol_frame.grid_forget()
         self.offset_frame.grid_forget()
-        self.ra_frame.grid_forget()
-        self.dec_frame.grid_forget()
         self.tref_frame.grid_forget()
 
-        self.sourceid_frame.grid(row = 0, column = 2, padx = 10, pady = (10,0), sticky = 'nsew')
-        self.errscale_frame.grid(row = 1, column = 0, padx = 10, pady = (10,0), sticky = 'nsew')
-
     def other_format(self):
-        
-        self.sourceid_frame.grid_forget()
 
-        self.errscale_frame.grid(row = 0, column = 2, padx = 10, pady = (10,0), sticky = 'nsew')
-        self.timecol_frame.grid(row = 1, column = 0, padx = 10, pady = (10,0), sticky = 'nsew')
-        self.offset_frame.grid(row = 1, column = 1, padx = 10, pady = (10,0), sticky = 'nsew')
-        self.alcol_frame.grid(row = 1, column = 2, padx = 10, pady = (10,0), sticky = 'nsew')
-        self.errcol_frame.grid(row = 2, column = 0, padx = 10, pady = (10,0), sticky = 'nsew')
-        self.psicol_frame.grid(row = 2, column = 1, padx = 10, pady = (10,0), sticky = 'nsew')
-        self.plxfcol_frame.grid(row = 2, column = 2, padx = 10, pady = (10,0), sticky = 'nsew')
-        self.ra_frame.grid(row = 3, column = 0, padx = 10, pady = (10,0), sticky = 'nsew')
-        self.dec_frame.grid(row = 3, column = 1, padx = 10, pady = (10,0), sticky = 'nsew')
-        self.tref_frame.grid(row = 3, column = 2, padx = 10, pady = (10,0), sticky = 'nsew')
+        self.tref_frame.grid(row = 1, column = 2, padx = 10, pady = (10,0), sticky = 'nsew')
+        self.timecol_frame.grid(row = 2, column = 0, padx = 10, pady = (10,0), sticky = 'nsew')
+        self.offset_frame.grid(row = 2, column = 1, padx = 10, pady = (10,0), sticky = 'nsew')
+        self.alcol_frame.grid(row = 2, column = 2, padx = 10, pady = (10,0), sticky = 'nsew')
+        self.errcol_frame.grid(row = 3, column = 0, padx = 10, pady = (10,0), sticky = 'nsew')
+        self.psicol_frame.grid(row = 3, column = 1, padx = 10, pady = (10,0), sticky = 'nsew')
+        self.plxfcol_frame.grid(row = 3, column = 2, padx = 10, pady = (10,0), sticky = 'nsew')
 
 
     def save_cmd(self):
 
         self.table['File'] = update_string_col(self.table['File'], self.filename.get().strip(), 0)
         self.table['Format'] = update_string_col(self.table['Format'], self.format.get().strip(), 0)
-        self.table['Source ID'] = self.sourceid.return_int()
         self.table['Time Col'] = update_string_col(self.table['Time Col'], self.timecol.get().strip(), 0)
         self.table['AL Col'] = update_string_col(self.table['AL Col'], self.alcol.get().strip(), 0)
         self.table['Err Col'] = update_string_col(self.table['Err Col'], self.errcol.get().strip(), 0)
