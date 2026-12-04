@@ -540,8 +540,9 @@ class ExoSystem:
                 fit_star is True, as limb darkening coefficients are generated at each step in that case. Default is False.
 
             fit_rhostar(bool, optional): Whether or not to fit for a single log(rhostar) parameter rather than individual log(a/rs) values for each
-                planet during a transit fit. This is automatically set to True when fit_gaia is also True. Will be overridden to False if fit_star is True,
-                as it will be generated from the MIST models. Default is False.
+                planet during a transit fit. When also fitting Gaia astrometry, log(rhostar) will be combined with rstar to compute mstar for the
+                astrometric model, rather than using mstar itself. Will be overridden to False if fit_star is True, as it will be generated from
+                the MIST models. Default is False.
 
             sigma_clip (float, optional): Sets how strict the sigma clipping is. During each round, in each light curve, points farther than
                 sigma_clip times the root median squared of the residual are masked out. If you see in the plots that points are being masked out
@@ -652,10 +653,7 @@ class ExoSystem:
             self.supersamples = np.array([max(1,int(x/self.lc_supersample_size)) for x in self.exptimes*24*60*60])
 
 
-        if self.fit_gaia and self.fit_transit:
-            self.fit_rhostar = True
-
-        elif not self.fit_transit:
+        if not self.fit_transit:
             self.fit_rhostar = False
 
 
@@ -710,7 +708,7 @@ class ExoSystem:
 
                 self.x0['plx'] = self.plx
 
-                if self.fit_transit:
+                if self.fit_rhostar:
 
                     self.x0['rstar'] = self.rs
 
@@ -978,18 +976,16 @@ class ExoSystem:
 
         if self.fit_gaia and not self.fit_star:
 
-            if self.fit_transit:
+            if 'mstar' in self.x0 and 'mstar' not in self.allpriors.prior_dict:
 
-                if 'rstar' not in self.allpriors.prior_dict:
+                print('It is highly recommended to place an informative prior on mstar with astrometry fits.')
 
-                    print('It is highly recommended to place an informative prior on rstar with astrometry+transit fits.')
 
-            else:
+            if 'rstar' in self.x0 and 'rstar' not in self.allpriors.prior_dict:
 
-                if 'mstar' not in self.allpriors.prior_dict:
+                print('It is highly recommended to place an informative prior on rstar with astrometry fits with fit_rhostar set to True.')
 
-                    print('It is highly recommended to place an informative prior on mstar with astrometry fits.')
-
+        
 
         self.keys = list(self.x0.keys())
 

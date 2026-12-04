@@ -64,6 +64,12 @@ Future Features Wishlist
 Changelog
 +++++++++
 
+**1.3.3 (2026-December-4)**
+
+* Added adjustable thinning for flat samples as an option to fit.
+* Astrometry + transit coupling through log(rhostar) parameter is no longer enforced, and is set through fit_rhostar in fit.
+* Minor bug fixes.
+
 **1.3.2 (2026-December-3)**
 
 * Critical fix to loading an existing init star file to the GUI.
