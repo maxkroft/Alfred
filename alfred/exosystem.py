@@ -3937,17 +3937,21 @@ class ExoSystem:
 
         bkg_order = 0
 
-        trend0 = y['gamma']
+        gamma = y['gamma']
 
         if 'gamma_dot' in y:
-            trend1 = y['gamma_dot']
+            gamma_dot = y['gamma_dot']
             bkg_order = 1
 
         if 'gamma_ddot' in y:
-            trend2 = y['gamma_ddot']
+            gamma_ddot = y['gamma_ddot']
             bkg_order = 2
 
+        if not hasattr(self, 'rv_bkg_order'):
+            self.rv_bkg_order = bkg_order
+
         rvm = []
+        rvmtot = 0
         rvmplot = []
 
         num_min_p = (np.max(self.tr)+5 - np.min(self.tr)+5)/np.min(ps)
@@ -3965,7 +3969,9 @@ class ExoSystem:
 
             k = np.sum(self.is_rv[:j])
 
-            rvm.append(rvModel(np.median(pars[k], axis = 0), self.tr))
+            rvm0 = rvModel(np.median(pars[k], axis = 0), self.tr)
+            rvm.append(rvm0)
+            rvmtot += rvm0
 
             rvmplot0 = rvModel(np.median(pars[k], axis = 0), trplot)
             rvmplot.append(rvmplot0)
@@ -3973,9 +3979,17 @@ class ExoSystem:
 
             rvmphase.append(rvModel(np.median(pars[k], axis = 0), trphase * ps[k] + tcs[k]))
 
-        bkg = np.array([np.median(trend0)]*len(self.tr)) * np.full(self.tr.shape, 1) + (np.median(trend1) * (self.tr - self.tr_ref) if bkg_order > 0 else 0) + (np.median(trend2) * (self.tr - self.tr_ref)**2 if bkg_order > 1 else 0)
 
-        bkgplot = np.median(trend0) * np.full(trplot.shape, 1) + (np.median(trend1) * (trplot - self.tr_ref) if bkg_order > 0 else 0) + (np.median(trend2) * (trplot - self.tr_ref)**2 if bkg_order > 1 else 0)
+        miniobj = MiniExoSystem(self)
+        _init_worker(miniobj)
+
+        _, X, parlist = gen_rv_lin_par(self.rv - rvmtot)
+
+        bkg = (X[parlist['gamma']] if 'gamma' in parlist else self.fixed['gamma']) * np.full(self.tr.shape, 1) + ((X[parlist['gamma_dot']] if 'gamma_dot' in parlist else self.fixed['gamma_dot']) * (self.tr - self.tr_ref) if bkg_order > 0 else 0) + ((X[parlist['gamma_ddot']] if 'gamma_ddot' in parlist else self.fixed['gamma_ddot']) * (self.tr - self.tr_ref)**2 if bkg_order > 1 else 0)
+
+        bkgplot = (X[parlist['gamma']] if 'gamma' in parlist else self.fixed['gamma']) * np.full(trplot.shape, 1) + ((X[parlist['gamma_dot']] if 'gamma_dot' in parlist else self.fixed['gamma_dot']) * (trplot - self.tr_ref) if bkg_order > 0 else 0) + ((X[parlist['gamma_ddot']] if 'gamma_ddot' in parlist else self.fixed['gamma_ddot']) * (trplot - self.tr_ref)**2 if bkg_order > 1 else 0)
+
+        rvoffsets = {'rv_offset {0}'.format(self.rvnames[i]): (X[parlist['rv_offset {0}'.format(self.rvnames[i])]] if 'rv_offset {0}'.format(self.rvnames[i]) in parlist else self.fixed['rv_offset {0}'.format(self.rvnames[i])]) for i in np.unique(miniexs.which_rv)[1:]}
 
         rvallplot += bkgplot
 
@@ -3999,12 +4013,12 @@ class ExoSystem:
 
                 rvmphase_draws[k].append(rvModel(pars[k][i], trphase * ps[k] + tcs[k]))
 
-            bkgplot0 = trend0[i] * np.full(trplot.shape, 1) + (trend1[i] * (trplot - self.tr_ref) if bkg_order > 0 else 0) + (trend2[i] * (trplot - self.tr_ref)**2 if bkg_order > 1 else 0)
+            bkgplot0 = gamma[i] * np.full(trplot.shape, 1) + (gamma_dot[i] * (trplot - self.tr_ref) if bkg_order > 0 else 0) + (gamma_ddot[i] * (trplot - self.tr_ref)**2 if bkg_order > 1 else 0)
 
             rvallplot_draws.append(rvallplot0 + bkgplot0)
 
 
-        self._rvm = {'rvm': np.array(rvm), 'bkg': bkg, 'rvallplot': rvallplot, 'rvallplot_draws': rvallplot_draws, 'rvmplot': np.array(rvmplot), 'bkgplot': bkgplot, 'rvmphase': np.array(rvmphase), 'rvmphase_draws': rvmphase_draws, 'trplot': trplot, 'trphase': trphase}
+        self._rvm = {'rvm': np.array(rvm), 'bkg': bkg, 'rvoffsets': rvoffsets, 'rvallplot': rvallplot, 'rvallplot_draws': rvallplot_draws, 'rvmplot': np.array(rvmplot), 'bkgplot': bkgplot, 'rvmphase': np.array(rvmphase), 'rvmphase_draws': rvmphase_draws, 'trplot': trplot, 'trphase': trphase}
 
         pickle.dump(self._rvm, open(self.direc+'Output/'+name+'_rvm.p', 'wb'))
 
@@ -4017,6 +4031,7 @@ class ExoSystem:
         - rvm: A 2d numpy array, where each row corresponds to a different RV planet. The rows contain the best fit RV model for each planet
           at the times of the RV data.
         - bkg: A 1d numpy array of the values of the background polynomial trend at the times of the RV data.
+        - rvoffsets: A dict of rv offset parameter names as the keys, and the least squares offset value for the median fit system parameters as the values.
         - trplot: A 1d numpy array of more finely sampled times to make plotted models look smooth.
         - rvmplot: A 2d numpy array, where each row corresponds to a different RV planet. The rows contain the best fit RV model for each planet
           at the times of trplot, for smooth plotting.
@@ -4069,6 +4084,7 @@ class ExoSystem:
         bkgplot = self._rvm['bkgplot']
         rvm = self._rvm['rvm']
         bkg = self._rvm['bkg']
+        rvoffsets = self._rvm['rvoffsets']
         rvmphase = self._rvm['rvmphase']
         rvmphase_draws = self._rvm['rvmphase_draws']
         trphase = self._rvm['trphase']
@@ -4088,7 +4104,7 @@ class ExoSystem:
 
             if i > 0:
 
-                rv[j] -= np.median(y['rv_offset {0}'.format(self.rvnames[k])])
+                rv[j] -= rvoffsets['rv_offset {0}'.format(self.rvnames[k])]
 
             ax['a'].errorbar(self.tr[j], rv[j], yerr = self.rverr[j], fmt = '.', color = ['black','red','darkorange','green','blue','darkorchid'][i], label = self.rvnames[k], zorder = 3, markersize = 10, elinewidth = 2)
 
@@ -4317,19 +4333,9 @@ class ExoSystem:
         gclean = self.gal - gm - self.plxf * plx
         tgyr = (self.tg - self.tg_ref)*d_to_yr
 
-        M = np.zeros((len(self.tg),4))
-        M[:,0] = np.sin(self.psi)
-        M[:,1] = np.cos(self.psi)
-        M[:,2] = tgyr*np.sin(self.psi)
-        M[:,3] = tgyr*np.cos(self.psi)
-    
-        W = 1/self.galerr**2
-        Mw = M * np.sqrt(W)[:, None]
-        Yw = gclean * np.sqrt(W)
-    
-        X, _, _, _ = np.linalg.lstsq(Mw, Yw, rcond = None)
+        _, X, parlist = gen_gaia_lin_par(gclean, tgyr)
 
-        bkg = M @ X + self.plxf * plx
+        bkg = (X[parlist['ra*_offset']] if 'ra*_offset' in parlist else self.fixed['ra*_offset'])*np.sin(self.psi) + (X[parlist['dec_offset']] if 'dec_offset' in parlist else self.fixed['dec_offset'])*np.cos(self.psi) + (X[parlist['pmra*']] if 'pmra*' in parlist else self.fixed['pmra*'])*tgyr*np.sin(self.psi) + (X[parlist['pmdec']] if 'pmdec' in parlist else self.fixed['pmdec'])*tgyr*np.cos(self.psi) + self.plxf * plx
 
         ra, dec = self.ra*np.pi/180, self.dec*np.pi/180
         pvec = np.array([-np.sin(ra), np.cos(ra), 0])
@@ -4568,11 +4574,11 @@ class ExoSystem:
         gmorbra_pl, gmorbdec_pl = self._gaiam['gmorbra_pl'], self._gaiam['gmorbdec_pl']
         xpts, ypts = self._gaiam['xpts'], self._gaiam['ypts']
 
-        ax[1].plot(gmorbra, gmorbdec, color = 'mediumseagreen', linewidth = 2, zorder = 4, label = 'Full Model')
+        ax[1].plot(gmorbra, gmorbdec, color = 'mediumseagreen', linewidth = 2, zorder = 3, label = 'Full Model')
         for i in range(len(gmorbra_draws)):
-            ax[1].plot(gmorbra_draws[i], gmorbdec_draws[i], color = 'darkseagreen', linewidth = 1, zorder = 2, alpha = 0.05)
+            ax[1].plot(gmorbra_draws[i], gmorbdec_draws[i], color = 'darkseagreen', linewidth = 1, zorder = 1, alpha = 0.05)
 
-        ax[1].scatter(0, 0, c = '#4287f5', marker = '*', s = 150, zorder = 3)
+        ax[1].scatter(0, 0, c = '#4287f5', marker = '*', s = 150, zorder = 4)
 
         for i in range(self.n):
 
@@ -4602,8 +4608,8 @@ class ExoSystem:
                 dy = gmorbdec[ii] - gmorbdec[ii-1]
                 ax[1].annotate('', xytext = (xpts[j][1]-dx, ypts[j][1]-dy), xy = (xpts[j][1], ypts[j][1]), arrowprops = dict(arrowstyle = '->', color = 'mediumseagreen', lw = 2, mutation_scale = 25), zorder = 2)
 
-            ax[1].scatter(xpts[j][0], ypts[j][0], c = "#4287f5", marker = 'x', linewidths = 2, s = 100, zorder = 3, label = '$\\omega$' if j == 0 else None)
-            ax[1].scatter(xpts[j][2], ypts[j][2], c = '#4287f5', marker = '+', linewidths = 2, s = 100, zorder = 3, label = '\u260A' if j == 0 else None)
+            ax[1].scatter(xpts[j][0], ypts[j][0], c = "#4287f5", marker = 'x', linewidths = 2, s = 100, zorder = 4, label = '$\\omega$' if j == 0 else None)
+            ax[1].scatter(xpts[j][2], ypts[j][2], c = '#4287f5', marker = '+', linewidths = 2, s = 100, zorder = 4, label = '\u260A' if j == 0 else None)
             ax[1].plot(xpts[j][2:], ypts[j][2:], c = '#4287f5', linestyle = '--', linewidth = 2, zorder = 2, label = 'Line of Nodes' if j == 0 else None)
 
 
@@ -5486,6 +5492,137 @@ def get_Gaia_params(par: dict, i: int, shape: tuple = ()) -> np.typing.NDArray:
     return np.array([p, tc, e, w, inc, omega, mp, ms, plx])
 
 
+def gen_rv_lin_par(rvclean):
+
+    M = []
+    parlist = {}
+
+    if 'gamma' in miniexs.fixed:
+        rvclean -= miniexs.fixed['gamma']
+
+    else:
+        parlist['gamma'] = len(M)
+        M.append(np.ones((len(miniexs.tr))))
+
+    if miniexs.rv_bkg_order > 0:
+
+        if 'gamma_dot' in miniexs.fixed:
+            rvclean -= miniexs.fixed['gamma_dot'] * (miniexs.tr - miniexs.tr_ref)
+
+        else:
+            parlist['gamma_dot'] = len(M)
+            M.append(miniexs.tr - miniexs.tr_ref)
+
+    if miniexs.rv_bkg_order > 1:
+
+        if 'gamma_ddot' in miniexs.fixed:
+            rvclean -= miniexs.fixed['gamma_ddot'] * (miniexs.tr - miniexs.tr_ref)**2
+
+        else:
+            parlist['gamma_ddot'] = len(M)
+            M.append((miniexs.tr - miniexs.tr_ref)**2)
+
+    for i in np.unique(miniexs.which_rv)[1:]:
+
+        if 'rv_offset {0}'.format(miniexs.rvnames[i]) in miniexs.fixed:
+
+            j = np.where(miniexs.which_rv == i)[0]
+
+            rvclean[j] -= miniexs.fixed['rv_offset {0}'.format(miniexs.rvnames[i])]
+
+        else:
+            parlist['rv_offset {0}'.format(miniexs.rvnames[i])] = len(M)
+            M.append((miniexs.which_rv == i).astype(float))
+
+    if len(M) > 0:
+
+        M = np.column_stack(M)
+
+        W = 1/miniexs.rverr**2
+        Mw = M * np.sqrt(W)[:, None]
+        Yw = rvclean * np.sqrt(W)
+
+        X, chi2, _, _ = np.linalg.lstsq(Mw, Yw, rcond = None)
+
+        if len(chi2) > 0:
+            chi2min = chi2[0]
+        else:
+            chi2min = np.sum((Yw - Mw @ X)**2)
+
+        _, logdet = np.linalg.slogdet(Mw.T @ Mw)
+
+        like = -0.5 * (chi2min + logdet)
+
+        return like, X, parlist
+
+    else:
+
+        like = np.sum(lnNorm(rvclean, np.zeros(rvclean.shape), miniexs.rverr))
+
+        return like, None, None
+
+
+def gen_gaia_lin_par(gclean, tgyr):
+    
+    M = []
+    parlist = {}
+
+    if 'ra*_offset' in miniexs.fixed:
+        gclean -= miniexs.fixed['ra*_offset']*np.sin(miniexs.psi)
+
+    else:
+        parlist['ra*_offset'] = len(M)
+        M.append(np.sin(miniexs.psi))
+
+    if 'dec_offset' in miniexs.fixed:
+        gclean -= miniexs.fixed['dec_offset']*np.cos(miniexs.psi)
+
+    else:
+        parlist['dec_offset'] = len(M)
+        M.append(np.cos(miniexs.psi))
+
+    if 'pmra*' in miniexs.fixed:
+        gclean -= miniexs.fixed['pmra*']*tgyr*np.sin(miniexs.psi)
+
+    else:
+        parlist['pmra*'] = len(M)
+        M.append(tgyr*np.sin(miniexs.psi))
+
+    if 'pmdec' in miniexs.fixed:
+        gclean -= miniexs.fixed['pmdec']*tgyr*np.cos(miniexs.psi)
+
+    else:
+        parlist['pmdec'] = len(M)
+        M.append(tgyr*np.cos(miniexs.psi))
+
+    if len(M) > 0:
+
+        M = np.column_stack(M)
+
+        W = 1/miniexs.galerr**2
+        Mw = M * np.sqrt(W)[:, None]
+        Yw = gclean * np.sqrt(W)
+    
+        X, chi2, _, _ = np.linalg.lstsq(Mw, Yw, rcond = None)
+    
+        if len(chi2) > 0:
+            chi2min = chi2[0]
+        else:
+            chi2min = np.sum((Yw - Mw @ X)**2)
+
+        _, logdet = np.linalg.slogdet(Mw.T @ Mw)
+
+        like = -0.5 * (chi2min + logdet)
+
+        return like, X, parlist
+
+    else:
+
+        like = np.sum(lnNorm(gclean, np.zeros(gclean.shape), miniexs.galerr))
+
+        return like, None, None
+
+
 def set_gp_params(rho: float, sigma: float, t: np.typing.ArrayLike, ferr: np.typing.ArrayLike, gp: GaussianProcess) -> GaussianProcess:
     """Updates a GP object with new parameters, then computes the factorization of the covariance matrix on the data.
 
@@ -5852,65 +5989,12 @@ def log_like(par_in: dict) -> tuple[float,np.typing.NDArray]:
 
         rvclean = miniexs.rv - rvm
 
-        M = []
+        likerv, X, _ = gen_rv_lin_par(rvclean)
 
-        if 'gamma' in miniexs.fixed:
-            rvclean -= miniexs.fixed['gamma']
+        like += likerv
 
-        else:
-            M.append(np.ones((len(miniexs.tr))))
-
-        if miniexs.rv_bkg_order > 0:
-
-            if 'gamma_dot' in miniexs.fixed:
-                rvclean -= miniexs.fixed['gamma_dot'] * (miniexs.tr - miniexs.tr_ref)
-
-            else:
-                M.append(miniexs.tr - miniexs.tr_ref)
-
-        if miniexs.rv_bkg_order > 1:
-
-            if 'gamma_ddot' in miniexs.fixed:
-                rvclean -= miniexs.fixed['gamma_ddot'] * (miniexs.tr - miniexs.tr_ref)**2
-
-            else:
-                M.append((miniexs.tr - miniexs.tr_ref)**2)
-
-        for i in np.unique(miniexs.which_rv)[1:]:
-
-            if 'rv_offset {0}'.format(miniexs.rvnames[i]) in miniexs.fixed:
-
-                j = np.where(miniexs.which_rv == i)[0]
-
-                rvclean[j] -= miniexs.fixed['rv_offset {0}'.format(miniexs.rvnames[i])]
-
-            else:
-                M.append((miniexs.which_rv == i).astype(float))
-
-        if len(M) > 0:
-
-            M = np.column_stack(M)
-
-            W = 1/miniexs.rverr**2
-            Mw = M * np.sqrt(W)[:, None]
-            Yw = rvclean * np.sqrt(W)
-
-            X, chi2, _, _ = np.linalg.lstsq(Mw, Yw, rcond = None)
-
-            if len(chi2) > 0:
-                chi2min = chi2[0]
-            else:
-                chi2min = np.sum((Yw - Mw @ X)**2)
-
-            _, logdet = np.linalg.slogdet(Mw.T @ Mw)
-
-            like += -0.5 * (chi2min + logdet)
-
+        if X is not None:
             lin_par = np.append(lin_par, X)
-
-        else:
-
-            like += np.sum(lnNorm(rvclean, np.zeros(rvclean.shape), miniexs.rverr))
 
 
     if miniexs.fit_gaia:
@@ -5929,56 +6013,13 @@ def log_like(par_in: dict) -> tuple[float,np.typing.NDArray]:
         gclean = miniexs.gal - galm
         tgyr = (miniexs.tg - miniexs.tg_ref)*d_to_yr
 
-        M = []
+        likeg, X, _ = gen_gaia_lin_par(gclean, tgyr)
 
-        if 'ra*_offset' in miniexs.fixed:
-            gclean -= miniexs.fixed['ra*_offset']*np.sin(miniexs.psi)
+        like += likeg
 
-        else:
-            M.append(np.sin(miniexs.psi))
-
-        if 'dec_offset' in miniexs.fixed:
-            gclean -= miniexs.fixed['dec_offset']*np.cos(miniexs.psi)
-
-        else:
-            M.append(np.cos(miniexs.psi))
-
-        if 'pmra*' in miniexs.fixed:
-            gclean -= miniexs.fixed['pmra*']*tgyr*np.sin(miniexs.psi)
-
-        else:
-            M.append(tgyr*np.sin(miniexs.psi))
-
-        if 'pmdec' in miniexs.fixed:
-            gclean -= miniexs.fixed['pmdec']*tgyr*np.cos(miniexs.psi)
-
-        else:
-            M.append(tgyr*np.cos(miniexs.psi))
-
-        if len(M) > 0:
-
-            M = np.column_stack(M)
-    
-            W = 1/miniexs.galerr**2
-            Mw = M * np.sqrt(W)[:, None]
-            Yw = gclean * np.sqrt(W)
-        
-            X, chi2, _, _ = np.linalg.lstsq(Mw, Yw, rcond = None)
-        
-            if len(chi2) > 0:
-                chi2min = chi2[0]
-            else:
-                chi2min = np.sum((Yw - Mw @ X)**2)
-
-            _, logdet = np.linalg.slogdet(Mw.T @ Mw)
-
-            like += -0.5 * (chi2min + logdet)
-
+        if X is not None:
             lin_par = np.append(lin_par, X)
 
-        else:
-
-            like += np.sum(lnNorm(gclean, np.zeros(gclean.shape), miniexs.galerr))
 
     if nlin > 0:
 
@@ -5989,6 +6030,7 @@ def log_like(par_in: dict) -> tuple[float,np.typing.NDArray]:
         
         else:
             like += linpriorlike
+            
 
     return (like, *lin_par) if not np.isnan(like) else (-np.inf, *np.zeros((nlin)))
 
@@ -6035,7 +6077,6 @@ def log_like_staronly(par_in: dict, exs: ExoSystem) -> float:
         return -np.inf
     
     return starlike
-
 
 
 
