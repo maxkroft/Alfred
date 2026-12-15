@@ -1802,7 +1802,8 @@ class ExoSystem:
         self.flat_log_likes = np.reshape(self.log_likes, (shape[0]*shape[1]))
         self.flat_log_likes = self.flat_log_likes[self.thin-1::self.thin]
 
-        self.lin_par = self.lin_par[self.thin-1::self.thin]
+        if self.lin_par is not None:
+            self.lin_par = self.lin_par[self.thin-1::self.thin]
 
 
     def make_results(self, name: str):
@@ -3736,6 +3737,10 @@ class ExoSystem:
 
         for filt in np.unique(self.filters):
 
+            idx = np.where(self.filters == filt)[0]
+            if len(idx) <= 1:
+                continue
+
             fig, ax = plt.subplot_mosaic(mos, figsize = (21 if eclipse else 14,6*self.nt), sharex = True, layout = 'constrained')
 
             for j in range(self.n):
@@ -4829,7 +4834,8 @@ class ExoSystem:
 
         self.samples = np.delete(self.samples, idxs, axis = 1)
         self.log_likes = np.delete(self.log_likes, idxs, axis = 1)
-        self.lin_par = np.delete(self.lin_par, idxs, axis = 1)
+        if self.lin_par is not None:
+            self.lin_par = np.delete(self.lin_par, idxs, axis = 1)
 
         if save_samples:
 
@@ -4869,7 +4875,8 @@ class ExoSystem:
 
         self.samples = self.samples[num_steps:]
         self.log_likes = self.log_likes[num_steps:]
-        self.lin_par = self.lin_par[num_steps:]
+        if self.lin_par is not None:
+            self.lin_par = self.lin_par[num_steps:]
 
         if save_samples:
 

@@ -64,6 +64,10 @@ Future Features Wishlist
 Changelog
 +++++++++
 
+**1.3.4 (2026-December-15)**
+
+* Fixed a critical bugs that crashed transit only fits.
+
 **1.3.3 (2026-December-4)**
 
 * Added adjustable thinning for flat samples as an option to fit.
