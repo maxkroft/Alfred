@@ -1802,7 +1802,7 @@ class ExoSystem:
         self.flat_log_likes = np.reshape(self.log_likes, (shape[0]*shape[1]))
         self.flat_log_likes = self.flat_log_likes[self.thin-1::self.thin]
 
-        self.lin_par = self.lin_par = self.lin_par[self.thin-1::self.thin]
+        self.lin_par = self.lin_par[self.thin-1::self.thin]
 
 
     def make_results(self, name: str):
