@@ -2075,7 +2075,7 @@ class ExoSystem:
                     dur = p / np.pi * np.arcsin(np.sqrt((1 + y['ror {0}'.format(i+1)])**2 - b**2) / (ars * np.sqrt(1 - y['cos(i) {0}'.format(i+1)]**2))) * d_to_hr
                     self.dres['dur {0}'.format(i+1)] = dur
 
-                    if not self.fit_star and not self.fit_gaia:
+                    if 'rhostar' not in self.dres:
 
                         rhos = 0.018916375 * ars**3 / p**2
                         self.dres['rhos {0}'.format(i+1)] = rhos
