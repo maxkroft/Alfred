@@ -530,8 +530,9 @@ class ExoSystem:
             dtau (float, optional): For convergence, the rate of change of the maximum integrated autocorrelation time of the chains must drop below dtau.
                 Default is 0.01.
 
-            nwalk (int, optional): Number of walkers to use for the MCMC. This needs to be at least 2 times the number of free parameters. If nwalk is
-                less than that value, or if nwalk isn't provided, nwalk will be set to exactly 2 times the number of free parameters.
+            nwalk (int, optional): Number of walkers to use for the MCMC. This needs to be at least 2 times the number of free parameters, and usually
+                more with zeus. If nwalk is less than that value, or if nwalk isn't provided, nwalk will be set to exactly 2 times the number of free
+                parameters for emcee and 4 times for zeus.
 
             use_priors (bool, optional): Whether or not to use user specified priors from the init_priors file specified during ExoSystem
                 initialization. Default is False.
@@ -996,9 +997,14 @@ class ExoSystem:
             print('Fixed Parameters:')
             print(self.fixed)
 
+        if self.sampler_type == 'emcee':
+            if self.nwalk < len(self.keys) * 2:
+                self.nwalk = len(self.keys) * 2
+        elif self.sampler_type == 'zeus':
+            if self.nwalk < len(self.keys) * 4:
+                self.nwalk = len(self.keys) * 4
 
-        if self.nwalk < len(self.keys) * 2:
-            self.nwalk = len(self.keys) * 2
+        print(self.nwalk)
 
         if self.fit_transit:
 
@@ -1407,8 +1413,11 @@ class ExoSystem:
                 if k == 'log10(age)':
                     trial[self.parnames[k]] = np.log10(np.random.normal(10**self.x[k], 10**self.x[k]/100, 2*self.nwalk))
 
-                if k0 in ['plx','F0']:
+                if k == 'plx':
                     trial[self.parnames[k]] = np.random.normal(self.x[k], 0.001, 2*self.nwalk)
+
+                if 'F0' in k0:
+                    trial[self.parnames[k]] = np.random.normal(self.x[k], 1e-4, 2*self.nwalk)
 
             lp = self.allpriors.apply({k: trial[self.parnames[k]] for k in self.parnames} | self.fixed)
             valid = np.isfinite(lp) & np.all(np.isfinite(trial), axis = 0)
@@ -1803,7 +1812,9 @@ class ExoSystem:
         self.flat_log_likes = self.flat_log_likes[self.thin-1::self.thin]
 
         if self.lin_par is not None:
-            self.lin_par = self.lin_par[self.thin-1::self.thin]
+            self.lin_par_thin = self.lin_par[self.thin-1::self.thin]
+        else:
+            self.lin_par_thin = None
 
 
     def make_results(self, name: str):
@@ -1834,7 +1845,7 @@ class ExoSystem:
 
         for i in range(len(self.lin_names)):
 
-            linpar = self.lin_par[self.lin_names[i]]
+            linpar = self.lin_par_thin[self.lin_names[i]]
             self.res[self.lin_names[i]] = np.reshape(linpar, (linpar.shape[0]*linpar.shape[1]))
 
         self.res['log_like'] = self.flat_log_likes
@@ -2376,14 +2387,16 @@ class ExoSystem:
             pass
 
         try:
+            self.load_run_settings(name)
+        except:
+            pass
+
+        try:
             self.load_samples(name)
         except:
             pass
         
-        try:
-            self.load_run_settings(name)
-        except:
-            pass
+
 
 
     def load_results_tab(self, name: str):
@@ -2458,6 +2471,7 @@ class ExoSystem:
             self.lin_par = z['lin_par']
         except:
             pass
+        self.flatten_chains()
 
     
     def load_run_settings(self, name: str):
@@ -2479,6 +2493,7 @@ class ExoSystem:
         if self.use_priors:
             self.fixed = run_settings['fixed']
         self.fit_planets = self.fit_transit or self.fit_rv or self.fit_gaia
+        self.is_fit = (self.fit_transit & self.is_transit) | (self.fit_rv & self.is_rv) | (self.fit_gaia & self.is_astro)
         if 'thin' in run_settings:
             self.thin = run_settings['thin']
 
