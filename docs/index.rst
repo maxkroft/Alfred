@@ -64,6 +64,13 @@ Future Features Wishlist
 Changelog
 +++++++++
 
+**1.3.5 (2026-December-17)**
+
+* Added secondary convergence diagnostic that helps when autocorrelation stagnates due to banana shaped covariances.
+* Improved plotting with regards to linear parameters.
+* Updated how Gaia files are loaded in, checking more flags.
+* Minor bug fixes.
+
 **1.3.4 (2026-December-15)**
 
 * Fixed a critical bugs that crashed transit only fits.
