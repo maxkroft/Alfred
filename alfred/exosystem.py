@@ -426,9 +426,27 @@ class ExoSystem:
                 self.psi = []
                 self.plxf = []
 
+                has_multipeak = 'multipeak' in gdata.colnames
+                has_blended = 'blended' in gdata.colnames
+                has_agis_used = 'used_by_agis_al' in gdata.colnames
+
                 for i in range(len(gdata)):
 
-                    j = ~gdata['centroid_pos_al'][i].mask & (gdata['ccd_proc_flags'][i] == 0)
+                    if has_multipeak and bool(gdata['multipeak'][i]):
+                        continue
+                    if has_blended and bool(gdata['blended'][i]):
+                        continue
+
+                    is_af = np.arange(len(gdata['centroid_pos_al'][i])) > 0
+                    ccd_ok = (gdata['ccd_proc_flags'][i] == 0) | (gdata['ccd_proc_flags'][i] == 8192)
+
+                    j = (is_af & (~gdata['centroid_pos_al'][i].mask) & ccd_ok)
+
+                    if has_agis_used:
+                        j = j & np.asarray(gdata['used_by_agis_al'][i], dtype=bool)
+
+                    if not np.any(j):
+                        continue
 
                     self.tg.append(gdata['obs_time_tcb'][i][j] + gdata['obs_time_bary_corr'][i])
                     self.gal.append(gdata['centroid_pos_al'][i][j])
