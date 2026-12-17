@@ -477,7 +477,7 @@ class ExoSystem:
             parallel: bool | int | Literal['auto'] = False, sampler_type: Literal['emcee','zeus'] = 'emcee', min_nrun: int = 500, ntau: int = 50,
             dtau: float = 0.01, nwalk: int = 0, use_priors = False, fit_ld = False, fit_rhostar = False, sigma_clip: float = 5,
             lc_supersample_size: int = 600, rv_bkg_order: int = 0, star_run: str = None, save_samples = False, show_plots = True,
-            skip_state_check = False, conv_check_inter: int = 100, thin = 20) -> None:
+            skip_state_check = False, conv_check_inter: int = 500, thin = 20) -> None:
         """Fit the light curve, RV, and/or stellar data for this ExoSystem using MCMC.
         
         Parameter optimization is done with scipy minimize before running MCMC. Additionally, when fitting transits to the light curves,
@@ -576,7 +576,7 @@ class ExoSystem:
             skip_state_check (bool, optional): Passed only to the emcee sampler. Whether or not to skip checking whether the initial parameters can
                 fully explore the space. Only set to True if you keep getting initial state check errors after burn in. Default is False.
 
-            conv_check_inter (int, optional): Number of MCMC steps between convergence checks. Default is 100.
+            conv_check_inter (int, optional): Number of MCMC steps between convergence checks. Default is 500.
 
             thin (int, optional): Factor by which to thin the flattened MCMC samples. For instance, thin = 20 would mean that every 20th sample is kept.
             To keep every sample in the flattened chains, use thin = 1. Default is 20.
@@ -1003,8 +1003,6 @@ class ExoSystem:
         elif self.sampler_type == 'zeus':
             if self.nwalk < len(self.keys) * 4:
                 self.nwalk = len(self.keys) * 4
-
-        print(self.nwalk)
 
         if self.fit_transit:
 
@@ -1475,13 +1473,13 @@ class ExoSystem:
 
         miniobj = MiniExoSystem(self)
 
+        _init_worker(miniobj)
+        log_like({z: pos[0][self.parnames[z]] for z in self.parnames})
+
         if self.cores == 0:
             ctx = nullcontext()
         else:
             ctx = mp.get_context('spawn').Pool(processes = self.cores, initializer = _init_worker, initargs = (miniobj,))
-
-        _init_worker(miniobj)
-        log_like({z: pos[0][self.parnames[z]] for z in self.parnames}) #initializes things and seems to suppress red-blue warnings
 
         with ctx as pool:
         
@@ -2142,9 +2140,7 @@ class ExoSystem:
         self.restab = tab
         tab.write(self.direc+'Results/'+name+'.txt', format = 'ascii.fixed_width_two_line', overwrite = True, delimiter = '|', delimiter_pad = ' ', bookend = True)
 
-        run_settings = {'fit_transit': self.fit_transit, 'fit_rv': self.fit_rv, 'fit_gaia': self.fit_gaia, 'fit_star': self.fit_star, 'fit_ld': self.fit_ld, 'use_priors': self.use_priors, 'lc_supersample_size': self.lc_supersample_size, 'thin': self.thin}
-        if self.use_priors:
-            run_settings['fixed'] = self.fixed
+        run_settings = {'fit_transit': self.fit_transit, 'fit_rv': self.fit_rv, 'fit_gaia': self.fit_gaia, 'fit_star': self.fit_star, 'fit_ld': self.fit_ld, 'fit_rhostar': self.fit_rhostar, 'use_priors': self.use_priors, 'lc_supersample_size': self.lc_supersample_size, 'thin': self.thin, 'fixed': self.fixed}
 
         pickle.dump(run_settings, open(self.direc+'Output/'+name+'_run_settings.p', 'wb'))
 
@@ -2475,8 +2471,8 @@ class ExoSystem:
 
     
     def load_run_settings(self, name: str):
-        """Loads in run settings from the run, specifically fit_transit, fit_rv, fit_star, fit_ld, use_priors, lc_supersample_size, and any parameters
-        which were fixed. These are used to tell plotting functions what they need to plot.
+        """Loads in run settings from the run, specifically fit_transit, fit_rv, fit_gaia, fit_star, fit_ld, use_priors, lc_supersample_size, thin, fit_rhostar,
+        and any parameters which were fixed. These are used to tell plotting functions what they need to plot.
 
         Args:
             name (str): Name of the previous run to load in.
@@ -2490,12 +2486,13 @@ class ExoSystem:
         self.fit_ld = run_settings['fit_ld']
         self.use_priors = run_settings['use_priors']
         self.lc_supersample_size = run_settings['lc_supersample_size']
-        if self.use_priors:
-            self.fixed = run_settings['fixed']
+        self.fixed = run_settings['fixed']
         self.fit_planets = self.fit_transit or self.fit_rv or self.fit_gaia
         self.is_fit = (self.fit_transit & self.is_transit) | (self.fit_rv & self.is_rv) | (self.fit_gaia & self.is_astro)
         if 'thin' in run_settings:
             self.thin = run_settings['thin']
+        if 'fit_rhostar' in run_settings:
+            self.fit_rhostar = run_settings['fit_rhostar']
 
 
     def delete_run(self, name: str):
@@ -2865,8 +2862,9 @@ class ExoSystem:
         import matplotlib.patheffects as pe
         import matplotlib.pyplot as plt
 
+        n = len(self.parnames) + 1
          
-        num1, num2 = min(len(self.parnames),10), (len(self.parnames)-1)//10 + 1
+        num1, num2 = min(n,10), (n-1)//10 + 1
 
         fig, ax = plt.subplots(num1, num2, figsize = (7*num2, 18*num1/10), sharex = True, layout = 'constrained')
 
@@ -2881,7 +2879,14 @@ class ExoSystem:
             ax[i][j].plot(self.samples[:,:,v], color = 'black', alpha = 0.2)
             ax[i][j].text(0.01, 0.99, k, fontsize = 20, ha = 'left', va = 'top', transform = ax[i][j].transAxes, path_effects=[pe.withStroke(linewidth=3, foreground="white")])
 
-        for k in range(len(self.parnames), num1*num2):
+        v = n-1
+        i = v%10
+        j = v//10
+
+        ax[i][j].plot(self.log_likes, color = 'black', alpha = 0.2)
+        ax[i][j].text(0.01, 0.99, 'log(prob)', fontsize = 20, ha = 'left', va = 'top', transform = ax[i][j].transAxes, path_effects=[pe.withStroke(linewidth=3, foreground="white")])
+
+        for k in range(n, num1*num2):
 
             i = k%10
             j = k//10
@@ -5038,14 +5043,16 @@ class ExoSystem:
 
 
     def calc_autocorr(self):
-        """Prints the integrated autocorrelation time (ACT) for each parameter in the MCMC fit, and how it compares to the chain lengths. Generally, if
-        the chain length is 50 times the ACT for all parameters, then the MCMC has converged. This is also checked during fitting to stop the MCMC once
-        it is converged. This function is for after the fit is finished.
+        """Prints the integrated autocorrelation time (ACT) for each parameter in the MCMC fit, how it compares to the chain lengths, the relative
+        change in it over the last 10% of samples, and the effective sample size of the parameter. Generally, if the chain length is 50 times the ACT
+        for all parameters and it varies by <1%, then the MCMC has converged. Alternatively, if the effective sample size is greater than 1000, the
+        chain length is 15 times the ACT for all parameters, and the ACT varies by <1%, then it is also considered converged. These are also checked
+        during fitting to stop the MCMC once it is converged. This function is for after the fit is finished.
         """
 
         from astropy.table import Table
 
-        print('\nIntegrated Autorcorrelation Times:')
+        print('\nIntegrated Autocorrelation Times:')
 
         if self.sampler_type == 'emcee':
             import emcee
@@ -5060,9 +5067,22 @@ class ExoSystem:
 
             taus = zeus.AutoCorrTime(self.samples)
 
-        n = len(self.samples)
+        n1 = self.samples.shape[0]
+        n2 = self.samples.shape[1]
 
-        tab = Table({'Parameter': self.keys, 'Autocorr Time': taus, 'Len/Autocorr Time': n/taus})
+        prev_end = int(0.9*n1)
+
+        if self.sampler_type == 'emcee':
+
+            prev_taus = emcee.autocorr.integrated_time(self.samples[:prev_end], quiet=True)
+
+        elif self.sampler_type == 'zeus':
+
+            prev_taus = zeus.AutoCorrTime(self.samples[:prev_end])
+
+        dtaus = np.abs(taus-prev_taus) / prev_taus
+
+        tab = Table({'Parameter': self.keys, 'Autocorr Time': taus, 'Len/Autocorr Time': n1/taus, 'Delta Autocorr': dtaus, 'Eff. Sample Size': n1*n2/taus})
         tab.pprint_all()
 
 
@@ -5689,15 +5709,21 @@ def log_like_zeus(par: np.typing.NDArray, keys: np.typing.NDArray) -> float:
     return log_like(pardict)
 
 
-def check_emcee_conv(sampler: emcee.EnsembleSampler, it: int, last_tau: float, burnin: int, ntau: int = 50, deltatau: float = 0.01) -> tuple[bool, float]:
-    """Checks whether or not the chains have converged, for the emcee sampler. The condition is that the length of the chain (with burn-in removed)
-    must be greater than or equal to the maximum integrated autocorrelation time of the chains times ntau. Additionally, the fractional change in
-    the maximum autocorrelation time from the last check must be less than deltatau.
+def check_emcee_conv(sampler: emcee.EnsembleSampler, it: int, last_tau: float | None, burnin: int, ntau: int = 50, deltatau: float = 0.01) -> tuple[bool, float]:
+    """Checks whether or not the chains have converged, for the emcee sampler.
+    
+    The primary condition is that the length of the chain (with burn-in removed) must be greater than or equal to the maximum integrated
+    autocorrelation time of the chains times ntau. Additionally, the fractional change in the maximum autocorrelation time from the last check must
+    be less than deltatau.
+
+    The secondary condition is that the chain length is greater than or equal to 15 times the maximum integrated autocorrelation time, and that
+    the minimum effective sample size of the chains (steps times walkers over autocorrelation time) is greater than 1000. The same requirement on the
+    fractional change in the maximum autocorrelation time is also imposed here.
 
     Args:
         sampler (emcee.EnsembleSampler): The emcee EnsembleSampler object.
         it (int): The current step number.
-        last_tau (float): The previous maximum integrated autocorrelation time of the chains, from the last check.
+        last_tau (float or None): The previous maximum integrated autocorrelation time of the chains, from the last check.
         burnin (int): Number of burn-in steps to remove.
         ntau (int, optional): For convergence, the chain length must reach ntau times the maximum integrated autocorrelation time of the chains.
             Default is 50.
@@ -5725,20 +5751,34 @@ def check_emcee_conv(sampler: emcee.EnsembleSampler, it: int, last_tau: float, b
 
         dtau = np.abs(tau-last_tau)/last_tau
 
-        conv = cleanlen >= ntau*tau and dtau < deltatau
+        taustable = dtau < deltatau
+
+        conv_strict = cleanlen >= ntau*tau and taustable
+
+        essmin = cleanlen*sampler.nwalkers / tau
+
+        conv_ess = cleanlen >= 15*tau and essmin > 1000.0 and taustable
+
+        conv = conv_strict or conv_ess
 
     return conv, tau
 
 
-def check_zeus_conv(sampler: zeus.EnsembleSampler, it: int, last_tau: float, burnin: int, ntau: int = 50, deltatau: float = 0.01) -> tuple[bool, float]:
-    """Checks whether or not the chains have converged, for the zeus sampler. The condition is that the length of the chain (with burn-in removed)
-    must be greater than or equal to the maximum integrated autocorrelation time of the chains times ntau. Additionally, the fractional change in
-    the maximum autocorrelation time from the last check must be less than deltatau.
+def check_zeus_conv(sampler: zeus.EnsembleSampler, it: int, last_tau: float | None, burnin: int, ntau: int = 50, deltatau: float = 0.01) -> tuple[bool, float]:
+    """Checks whether or not the chains have converged, for the zeus sampler.
+    
+    The primary condition is that the length of the chain (with burn-in removed) must be greater than or equal to the maximum integrated
+    autocorrelation time of the chains times ntau. Additionally, the fractional change in the maximum autocorrelation time from the last check must
+    be less than deltatau.
+
+    The secondary condition is that the chain length is greater than or equal to 15 times the maximum integrated autocorrelation time, and that
+    the minimum effective sample size of the chains (steps times walkers over autocorrelation time) is greater than 1000. The same requirement on the
+    fractional change in the maximum autocorrelation time is also imposed here.
 
     Args:
         sampler (zeus.EnsembleSampler): The zeus EnsembleSampler object.
         it (int): The current step number.
-        last_tau (float): The previous maximum integrated autocorrelation time of the chains, from the last check.
+        last_tau (float or None): The previous maximum integrated autocorrelation time of the chains, from the last check.
         burnin (int): Number of burn-in steps to remove.
         ntau (int, optional): For convergence, the chain length must reach ntau times the maximum integrated autocorrelation time of the chains.
             Default is 50.
@@ -5766,7 +5806,15 @@ def check_zeus_conv(sampler: zeus.EnsembleSampler, it: int, last_tau: float, bur
 
         dtau = np.abs(tau-last_tau)/last_tau
 
-        conv = cleanlen >= ntau*tau and dtau < deltatau
+        taustable = dtau < deltatau
+
+        conv_strict = cleanlen >= ntau*tau and taustable
+
+        essmin = cleanlen*sampler.nwalkers / tau
+
+        conv_ess = cleanlen >= 15*tau and essmin > 1000.0 and taustable
+
+        conv = conv_strict or conv_ess
 
     return conv, tau
 
