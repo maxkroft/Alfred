@@ -46,6 +46,8 @@ class UniformPrior:
         """
         self.lower = lower
         self.upper = upper
+        width = self.upper - self.lower
+        self.lognorm = -np.log(width) if np.isfinite(width) else 0.0
 
     def __call__(self, x: np.typing.ArrayLike):
         """Computes the log of the uniform prior value for a trial value(s) x.
@@ -57,10 +59,10 @@ class UniformPrior:
             The log of the uniform prior given x.
         """
         if np.isscalar(x):
-            return -np.log(self.upper-self.lower) if self.lower <= x <= self.upper else -np.inf
+            return self.lognorm if self.lower <= x <= self.upper else -np.inf
 
         else:
-            return np.where((x >= self.lower) & (x <= self.upper), -np.log(self.upper-self.lower), -np.inf)
+            return np.where((x >= self.lower) & (x <= self.upper), self.lognorm, -np.inf)
 
 
 class LogUniformPrior:

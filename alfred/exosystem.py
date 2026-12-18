@@ -945,7 +945,9 @@ class ExoSystem:
             ['u1 x', 'U', 0, 1],
             ['u2 x', 'U', 0, 1],
             ['feh', 'U', -0.5, 0.5],
-            ['AV', 'U', 0, np.inf]
+            ['AV', 'U', 0, np.inf],
+            ['rstar', 'U', 0, np.inf],
+            ['mstar', 'U', 0, np.inf]
         ], names = ['Variable', 'Prior Type', 'Param 1', 'Param 2'])
 
         if self.fit_transit and not self.fit_gaia:
@@ -5773,9 +5775,18 @@ def check_emcee_conv(sampler: emcee.EnsembleSampler, it: int, last_tau: float | 
 
         conv_strict = cleanlen >= ntau*tau and taustable
 
+        start = max(1, cleanlen//5)
+        half = cleanlen//2
+
+        mstart = np.median(clean_chain[:start], axis = (0,1))
+        mend = np.median(clean_chain[half:], axis=(0, 1))
+        spread = np.std(clean_chain[half:], axis=(0, 1))
+
+        no_burnin_drift = np.all(np.abs(mend - mstart) < 0.1 * np.maximum(spread, 1e-12))
+
         essmin = cleanlen*sampler.nwalkers / tau
 
-        conv_ess = cleanlen >= 15*tau and essmin > 1000.0 and taustable
+        conv_ess = cleanlen >= 15*tau and essmin > 1000.0 and taustable and no_burnin_drift
 
         conv = conv_strict or conv_ess
 
@@ -5828,9 +5839,18 @@ def check_zeus_conv(sampler: zeus.EnsembleSampler, it: int, last_tau: float | No
 
         conv_strict = cleanlen >= ntau*tau and taustable
 
+        start = max(1, cleanlen//5)
+        half = cleanlen//2
+
+        mstart = np.median(clean_chain[:start], axis = (0,1))
+        mend = np.median(clean_chain[half:], axis=(0, 1))
+        spread = np.std(clean_chain[half:], axis=(0, 1))
+
+        no_burnin_drift = np.all(np.abs(mend - mstart) < 0.1 * np.maximum(spread, 1e-12))
+
         essmin = cleanlen*sampler.nwalkers / tau
 
-        conv_ess = cleanlen >= 15*tau and essmin > 1000.0 and taustable
+        conv_ess = cleanlen >= 15*tau and essmin > 1000.0 and taustable and no_burnin_drift
 
         conv = conv_strict or conv_ess
 
