@@ -2068,6 +2068,9 @@ class ExoSystem:
                         mp = calc_m_from_k(p*d_to_yr, k, e, np.pi/2, mstar)
                         self.dres['Mpsini {0}'.format(i+1)] = mp
 
+                    q = mp*earthm_to_msun / mstar
+                    self.dres['q {0}'.format(i+1)] = q
+
 
                 if (self.fit_star or self.fit_rhostar) and self.is_astro[i] and self.fit_gaia:
 
