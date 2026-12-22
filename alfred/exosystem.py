@@ -1830,7 +1830,9 @@ class ExoSystem:
         self.flat_log_likes = self.flat_log_likes[self.thin-1::self.thin]
 
         if self.lin_par is not None:
-            self.lin_par_thin = self.lin_par[self.thin-1::self.thin]
+            shape = self.lin_par.shape
+            self.lin_par_thin = np.reshape(self.lin_par, (shape[0]*shape[1]))
+            self.lin_par_thin = self.lin_par_thin[self.thin-1::self.thin]
         else:
             self.lin_par_thin = None
 
@@ -1864,7 +1866,7 @@ class ExoSystem:
         for i in range(len(self.lin_names)):
 
             linpar = self.lin_par_thin[self.lin_names[i]]
-            self.res[self.lin_names[i]] = np.reshape(linpar, (linpar.shape[0]*linpar.shape[1]))
+            self.res[self.lin_names[i]] = linpar
 
         self.res['log_like'] = self.flat_log_likes
 
