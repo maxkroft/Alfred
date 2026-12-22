@@ -453,7 +453,7 @@ class ExoSystem:
                     self.galerr.append(gdata['centroid_pos_error_al'][i][j])
                     self.psi.append(gdata['scan_pos_angle'][i][j]*np.pi/180)
                     self.plxf.append([gdata['parallax_factor_al'][i]]*np.sum(j))
-
+                
                 self.tg = np.concatenate(self.tg).data
                 self.gal = np.concatenate(self.gal).data
                 self.galerr = np.concatenate(self.galerr).data * self.gaia_err_scale
@@ -3101,6 +3101,8 @@ class ExoSystem:
 
         n = len(y['log_like'])
 
+        mapidx = np.argmax(y['log_like'])
+
         idxs = np.random.choice(n, 100, replace = False)
 
         if self.use_priors:
@@ -3163,7 +3165,7 @@ class ExoSystem:
             
             pars.append(np.array([p,tc,ror,ar,inc,e,w]).T)
 
-            tcs.append(np.median(tc))
+            tcs.append(tc[mapidx])
 
 
         filts = np.unique(self.filters)
@@ -3201,21 +3203,21 @@ class ExoSystem:
 
                 l = np.sum(self.is_transit[:k])
 
-                medpar = np.median(pars[l], axis = 0)
-                fmphase.append(lightCurve(medpar, ttphase + tcs[l], np.median(ld, axis = 0) if ld.ndim > 1 else ld, phaseexp, phasess))
+                medpar = pars[l][mapidx]
+                fmphase.append(lightCurve(medpar, ttphase + tcs[l], ld[mapidx] if ld.ndim > 1 else ld, phaseexp, phasess))
 
                 if self.is_eclipse[k]:
 
-                    rs = np.median(y['rstar'])
+                    rs = y['rstar'][mapidx]
                     q = 0
 
                     if 'Mp {0}'.format(k+1) in y:
-                        mp = np.median(y['Mp {0}'.format(k+1)])*earthm_to_msun
-                        ms = np.median(y['mstar'])
+                        mp = y['Mp {0}'.format(k+1)][mapidx]*earthm_to_msun
+                        ms = y['mstar'][mapidx]
                         q = mp/ms
 
                     tc2 = calc_t_sec(medpar[0], medpar[1], medpar[5], medpar[6]*np.pi/180, medpar[3], medpar[4]*np.pi/180, rs, q)
-                    eclphase.append(lightCurve(medpar, ttphase + tc2, np.median(ld, axis = 0) if ld.ndim > 1 else ld, phaseexp, phasess, eclipse = True, fp = np.median(y['fp {0}'.format(k+1)]), rstar = rs, q = q))
+                    eclphase.append(lightCurve(medpar, ttphase + tc2, ld[mapidx] if ld.ndim > 1 else ld, phaseexp, phasess, eclipse = True, fp = y['fp {0}'.format(k+1)][mapidx], rstar = rs, q = q))
 
 
             fmphase_draws = [[] for j in range(self.nt)]
@@ -3294,48 +3296,48 @@ class ExoSystem:
 
                 if self.fit_ttv[k]:
 
-                    p = np.median(pars[l][:,0])
+                    p = pars[l][mapidx][0]
 
                     for z in range(len(self.ttvi['{0}'.format(k+1)])):
 
                         if self.ttvsectors['{0} {1}'.format(k+1, z+1)] != i:
                             continue
 
-                        ttime = np.median(y['TT {0} {1}'.format(k+1, z+1)])
+                        ttime = y['TT {0} {1}'.format(k+1, z+1)][mapidx]
 
                         ind = np.where((self.tt[i] >= ttime - p/4) & (self.tt[i] <= ttime + p/4))
 
-                        parstemp = np.median(pars[l], axis = 0)
+                        parstemp = pars[l][mapidx]
                         parstemp[1] = ttime
 
-                        fm0[ind] += lightCurve(parstemp, self.tt[i][ind], np.median(ld, axis = 0) if ld.ndim > 1 else ld, self.exptimes[i], self.supersamples[i])
+                        fm0[ind] += lightCurve(parstemp, self.tt[i][ind], ld[mapidx] if ld.ndim > 1 else ld, self.exptimes[i], self.supersamples[i])
 
 
                 else:
 
                     if self.is_eclipse[k]:
 
-                        rs = np.median(y['rstar'])
+                        rs = y['rstar'][mapidx]
                         q = 0
     
                         if 'Mp {0}'.format(k+1) in y:
-                            mp = np.median(y['Mp {0}'.format(k+1)])*earthm_to_msun
-                            ms = np.median(y['mstar'])
+                            mp = y['Mp {0}'.format(k+1)][mapidx]*earthm_to_msun
+                            ms = y['mstar'][mapidx]
                             q = mp/ms
 
-                        fm0 = lightCurve(np.median(pars[l], axis = 0), self.tt[i], np.median(ld, axis = 0) if ld.ndim > 1 else ld, self.exptimes[i], self.supersamples[i], eclipse = True, fp = np.median(y['fp {0}'.format(k+1)]), rstar = rs, q = q)
+                        fm0 = lightCurve(pars[l][mapidx], self.tt[i], ld[mapidx] if ld.ndim > 1 else ld, self.exptimes[i], self.supersamples[i], eclipse = True, fp = y['fp {0}'.format(k+1)][mapidx], rstar = rs, q = q)
 
                     else:
 
-                        fm0 = lightCurve(np.median(pars[l], axis = 0), self.tt[i], np.median(ld, axis = 0) if ld.ndim > 1 else ld, self.exptimes[i], self.supersamples[i])
+                        fm0 = lightCurve(pars[l][mapidx], self.tt[i], ld[mapidx] if ld.ndim > 1 else ld, self.exptimes[i], self.supersamples[i])
                     
                 fmsum += fm0
                 fm.append(fm0)
 
             if detrend:
 
-                gp = set_gp_params(np.median(rhogp), np.median(sigmagp), self.tt[i], self.ferr[i], gp)
-                gpf0 = gp.predict(self.f[i] - fmsum - np.median(mean))
+                gp = set_gp_params(rhogp[mapidx], sigmagp[mapidx], self.tt[i], self.ferr[i], gp)
+                gpf0 = gp.predict(self.f[i] - fmsum - mean[mapidx])
                 gpf = gpf0
 
 
@@ -3466,6 +3468,8 @@ class ExoSystem:
         """
 
         import matplotlib.pyplot as plt
+
+        mapidx = np.argmax(self.res['log_like'])
         
         for i in range(len(self.lcnames)):
 
@@ -3484,7 +3488,7 @@ class ExoSystem:
 
             fm = self._lcm[sec]['fm']
             fm_draws = self._lcm[sec]['fm_draws']
-            mean = np.median(self.res['F0 {0}'.format(sec)] if 'F0 {0}'.format(sec) in self.res else self.fixed['F0 {0}'.format(sec)])
+            mean = self.res['F0 {0}'.format(sec)][mapidx] if 'F0 {0}'.format(sec) in self.res else self.fixed['F0 {0}'.format(sec)]
 
             if self.detrend[i]:
 
@@ -3577,6 +3581,8 @@ class ExoSystem:
 
             y = y | self.fixed
 
+        mapidx = np.argmax(y['log_like'])
+
         mos = []
         for j in range(self.nt):
             mos.append(['a{0}'.format(j),'a{0}'.format(j)] + (['c{0}'.format(j)] if eclipse else []))
@@ -3607,7 +3613,7 @@ class ExoSystem:
 
             fig, ax = plt.subplot_mosaic(mos, figsize = (21 if eclipse else 14,6*self.nt), sharex = True, layout = 'constrained')
 
-            mean = np.median(y['F0 {0}'.format(sec)])
+            mean = y['F0 {0}'.format(sec)][mapidx]
 
             for j in range(self.n):
 
@@ -3616,8 +3622,8 @@ class ExoSystem:
 
                 k = np.sum(self.is_transit[:j])
 
-                p = np.median(y['P {0}'.format(j+1)])
-                tc = np.median(y['Tc {0}'.format(j+1)])
+                p = y['P {0}'.format(j+1)][mapidx]
+                tc = y['Tc {0}'.format(j+1)][mapidx]
 
                 newt = self.tt[i].copy()
 
@@ -3628,7 +3634,7 @@ class ExoSystem:
                         if self.ttvsectors['{0} {1}'.format(j+1, z+1)] != i:
                             continue
 
-                        ttime = np.median(y['TT {0} {1}'.format(j+1, z+1)])
+                        ttime = y['TT {0} {1}'.format(j+1, z+1)][mapidx]
 
                         ind = np.where((self.tt[i] >= ttime - 0.5) & (self.tt[i] <= ttime + 0.5))
 
@@ -3697,16 +3703,16 @@ class ExoSystem:
 
                 if eclipse:
 
-                    e = np.median(y['e {0}'.format(j+1)]) if 'e {0}'.format(j+1) in y else 0
-                    w = np.median(y['w {0}'.format(j+1)]) if 'w {0}'.format(j+1) in y else np.pi/2
-                    ar = np.median(y['a/rs {0}'.format(j+1)])
-                    inc = np.median(y['i {0}'.format(j+1)])*np.pi/180
-                    rs = np.median(y['rstar'])
+                    e = y['e {0}'.format(j+1)][mapidx] if 'e {0}'.format(j+1) in y else 0
+                    w = y['w {0}'.format(j+1)][mapidx] if 'w {0}'.format(j+1) in y else np.pi/2
+                    ar = y['a/rs {0}'.format(j+1)][mapidx]
+                    inc = y['i {0}'.format(j+1)][mapidx]*np.pi/180
+                    rs = y['rstar'][mapidx]
 
                     mp = 0
-                    ms = np.median(y['mstar'])
+                    ms = y['mstar'][mapidx]
                     if 'Mp {0}'.format(j+1) in y:
-                        mp = np.median(y['Mp {0}'.format(j+1)])*earthm_to_msun
+                        mp = y['Mp {0}'.format(j+1)][mapidx]*earthm_to_msun
 
                     q = mp/ms
 
@@ -3793,7 +3799,7 @@ class ExoSystem:
                 fmphase = self._lcm['phase'][filt]['fmphase'][k]
                 fmphase_draws = self._lcm['phase'][filt]['fmphase_draws'][k]
 
-                tempt, tempf = [], []
+                tempt, tempf, tempferr = [], [], []
 
                 for i in range(len(self.lcnames)):
 
@@ -3804,8 +3810,9 @@ class ExoSystem:
 
                     tempt.append(allt[i][k])
                     tempf.append(allf[i][k] + 1)
+                    tempferr.append(allferr[i][k])
 
-                tempt, tempf = np.concatenate(tempt), np.concatenate(tempf)
+                tempt, tempf, tempferr = np.concatenate(tempt), np.concatenate(tempf), np.concatenate(tempferr)
 
                 bins = np.linspace(-12, 12, 50)
                 denom, _ = np.histogram(tempt, bins)
@@ -3819,10 +3826,10 @@ class ExoSystem:
 
                 ax['a{0}'.format(k)].text(0.01, 0.99, 'Planet {0}'.format(j+1), fontsize = 20, ha = 'left', va = 'top', transform = ax['a{0}'.format(k)].transAxes)
 
-                l = np.where((xfold >= -12) & (xfold <= 12))[0]
+                l = np.where((tempt >= -12) & (tempt <= 12))[0]
                 if len(l) > 0:
-                    high = np.max(self.f[i][l] - other[l] + self.ferr[i][l])
-                    low = np.min(self.f[i][l] - other[l] - self.ferr[i][l])
+                    high = np.max(tempf + tempferr)
+                    low = np.min(tempf - tempferr)
 
                 else:
                     l = np.where((ttphase >= -12) & (ttphase <= 12))[0]
@@ -3944,6 +3951,8 @@ class ExoSystem:
 
         n = len(y['log_like'])
 
+        mapidx = np.argmax(y['log_like'])
+
         if self.use_priors:
 
             f = self.fixed.copy()
@@ -3971,8 +3980,8 @@ class ExoSystem:
                 continue
 
             pars.append(get_rv_params(y, i+1, shape = (n)).T)
-            ps.append(np.median(y['P {0}'.format(i+1)]))
-            tcs.append(np.median(y['Tc {0}'.format(i+1)]))
+            ps.append(y['P {0}'.format(i+1)][mapidx])
+            tcs.append(y['Tc {0}'.format(i+1)][mapidx])
         
 
         bkg_order = 0
@@ -4009,21 +4018,23 @@ class ExoSystem:
 
             k = np.sum(self.is_rv[:j])
 
-            rvm0 = rvModel(np.median(pars[k], axis = 0), self.tr)
+            rvm0 = rvModel(pars[k][mapidx], self.tr)
             rvm.append(rvm0)
             rvmtot += rvm0
 
-            rvmplot0 = rvModel(np.median(pars[k], axis = 0), trplot)
+            rvmplot0 = rvModel(pars[k][mapidx], trplot)
             rvmplot.append(rvmplot0)
             rvallplot += rvmplot0
 
-            rvmphase.append(rvModel(np.median(pars[k], axis = 0), trphase * ps[k] + tcs[k]))
+            rvmphase.append(rvModel(pars[k][mapidx], trphase * ps[k] + tcs[k]))
 
 
         miniobj = MiniExoSystem(self)
         _init_worker(miniobj)
 
         _, X, parlist = gen_rv_lin_par(self.rv - rvmtot)
+
+        best_gamma = X[parlist['gamma']] if 'gamma' in parlist else self.fixed['gamma']
 
         bkg = (X[parlist['gamma']] if 'gamma' in parlist else self.fixed['gamma']) * np.full(self.tr.shape, 1) + ((X[parlist['gamma_dot']] if 'gamma_dot' in parlist else self.fixed['gamma_dot']) * (self.tr - self.tr_ref) if bkg_order > 0 else 0) + ((X[parlist['gamma_ddot']] if 'gamma_ddot' in parlist else self.fixed['gamma_ddot']) * (self.tr - self.tr_ref)**2 if bkg_order > 1 else 0)
 
@@ -4058,7 +4069,7 @@ class ExoSystem:
             rvallplot_draws.append(rvallplot0 + bkgplot0)
 
 
-        self._rvm = {'rvm': np.array(rvm), 'bkg': bkg, 'rvoffsets': rvoffsets, 'rvallplot': rvallplot, 'rvallplot_draws': rvallplot_draws, 'rvmplot': np.array(rvmplot), 'bkgplot': bkgplot, 'rvmphase': np.array(rvmphase), 'rvmphase_draws': rvmphase_draws, 'trplot': trplot, 'trphase': trphase}
+        self._rvm = {'rvm': np.array(rvm), 'bkg': bkg, 'rvoffsets': rvoffsets, 'rvallplot': rvallplot, 'rvallplot_draws': rvallplot_draws, 'rvmplot': np.array(rvmplot), 'bkgplot': bkgplot, 'rvmphase': np.array(rvmphase), 'rvmphase_draws': rvmphase_draws, 'trplot': trplot, 'trphase': trphase, 'gamma': best_gamma}
 
         pickle.dump(self._rvm, open(self.direc+'Output/'+name+'_rvm.p', 'wb'))
 
@@ -4071,7 +4082,7 @@ class ExoSystem:
         - rvm: A 2d numpy array, where each row corresponds to a different RV planet. The rows contain the best fit RV model for each planet
           at the times of the RV data.
         - bkg: A 1d numpy array of the values of the background polynomial trend at the times of the RV data.
-        - rvoffsets: A dict of rv offset parameter names as the keys, and the least squares offset value for the median fit system parameters as the values.
+        - rvoffsets: A dict of rv offset parameter names as the keys, and the least squares offset value for the best fit system parameters as the values.
         - trplot: A 1d numpy array of more finely sampled times to make plotted models look smooth.
         - rvmplot: A 2d numpy array, where each row corresponds to a different RV planet. The rows contain the best fit RV model for each planet
           at the times of trplot, for smooth plotting.
@@ -4084,6 +4095,7 @@ class ExoSystem:
           model for each planet, at the times of trphase.
         - rvmphase_draws: A 3d numpy array of 100 phased rv models randomly drawn from the chains. The 0th axis corresponds to each planet, and the 1st
             axis corresponds to each different model.
+        - gamma: The rv systemic velocity corresponding to the best fit model.
         """
         return self._rvm
 
@@ -4128,6 +4140,7 @@ class ExoSystem:
         rvmphase = self._rvm['rvmphase']
         rvmphase_draws = self._rvm['rvmphase_draws']
         trphase = self._rvm['trphase']
+        gamma = self._rvm['gamma']
 
         y = self.res | self.dres
 
@@ -4135,7 +4148,7 @@ class ExoSystem:
 
             y = y | self.fixed
 
-        gamma = np.median(y['gamma'])
+        mapidx = np.argmax(y['log_like'])
 
         rv = self.rv.copy()
         for i, k in enumerate(np.unique(self.which_rv)):
@@ -4200,9 +4213,9 @@ class ExoSystem:
 
             j = np.sum(self.is_rv[:i])
 
-            p = np.median(y['P {0}'.format(i+1)])
+            p = y['P {0}'.format(i+1)][mapidx]
             
-            tc = np.median(y['Tc {0}'.format(i+1)])
+            tc = y['Tc {0}'.format(i+1)][mapidx]
 
             other = np.sum(rvm, axis = 0) - rvm[j]
 
@@ -4278,6 +4291,8 @@ class ExoSystem:
 
         n = len(y['log_like'])
 
+        mapidx = np.argmax(y['log_like'])
+
         if self.use_priors:
 
             f = self.fixed.copy()
@@ -4305,10 +4320,10 @@ class ExoSystem:
 
             pars.append(get_Gaia_params(y, i+1, shape = (n)).T)
 
-            if np.median(y['P {0}'.format(i+1)]) > maxp:
-                maxp = np.median(y['P {0}'.format(i+1)])
+            if y['P {0}'.format(i+1)][mapidx] > maxp:
+                maxp = y['P {0}'.format(i+1)][mapidx]
 
-        plx = np.median(y['plx'])
+        plx = y['plx'][mapidx]
 
         gm = 0
         gmra = 0
@@ -4334,7 +4349,7 @@ class ExoSystem:
 
             k = np.sum(self.is_astro[:j])
 
-            medpars = np.median(pars[k], axis = 0)
+            medpars = pars[k][mapidx]
 
             gm0 = Gaia_AL_Model(medpars, self.tg, self.psi)
             gm += gm0[2]
@@ -4355,7 +4370,7 @@ class ExoSystem:
                 gmorbdec_pl.append(gmorb[1])
 
             p = medpars[0]
-            tp = np.median(y['Tp {0}'.format(j+1)])
+            tp = y['Tp {0}'.format(j+1)][mapidx]
             e = medpars[2]
             w = medpars[3]
             fasc = -w
@@ -4563,6 +4578,8 @@ class ExoSystem:
 
             y = y | self.fixed
 
+        mapidx = np.argmax(y['log_like'])
+
         gmtot = self._gaiam['gm'] + self._gaiam['bkg']
         gmra, gmdec = self._gaiam['gmra'], self._gaiam['gmdec']
         bkgra, bkgdec = self._gaiam['bkgra'], self._gaiam['bkgdec']
@@ -4571,7 +4588,7 @@ class ExoSystem:
         bkgskyra, bkgskydec = self._gaiam['bkgskyra'], self._gaiam['bkgskydec']
         gmskyra_draws, gmskydec_draws = self._gaiam['gmskyra_draws'], self._gaiam['gmskydec_draws']
 
-        pmra, pmdec = np.median(y['pmra*']), np.median(y['pmdec'])
+        pmra, pmdec = y['pmra*'][mapidx], y['pmdec'][mapidx]
 
         ax[0].scatter((self.gal-gmtot)*np.sin(self.psi) + gmra + bkgra, (self.gal-gmtot)*np.cos(self.psi) + gmdec + bkgdec, marker = '.', c = 'black', s = 100, zorder = 4)
 
@@ -5547,7 +5564,22 @@ def get_Gaia_params(par: dict, i: int, shape: tuple = ()) -> np.typing.NDArray:
     return np.array([p, tc, e, w, inc, omega, mp, ms, plx])
 
 
-def gen_rv_lin_par(rvclean):
+def gen_rv_lin_par(rvclean: np.typing.ArrayLike) -> tuple[float,np.typing.NDArray|None,dict|None]:
+    """Analytically marginalizes over the linear RV parameters (gamma and its derivatives, offsets) with least squares.
+    Returns the combined log probability due to the model (including these linear parameters) and the penalty for these parameters.
+    Also returns those parameters and a dict pointing each parameter to its index in the parameter array. If all of these
+    parameters were fixed by the user, instead returns None for both of these objects.
+
+    Args:
+        rvclean (ArrayLike): Array of RVs with the Keplerian model subtracted.
+
+    Returns:
+        A 3-tuple containing
+
+        - **like** (*float*): The log likelihood value from the RV model.
+        - **X** (*NDArray or None*): The linear parameters from least squares, if any.
+        - **parlist** (*dict or None*): A dict pointing each parameter name to its index in X, if any.
+    """
 
     M = []
     parlist = {}
@@ -5617,7 +5649,23 @@ def gen_rv_lin_par(rvclean):
         return like, None, None
 
 
-def gen_gaia_lin_par(gclean, tgyr):
+def gen_gaia_lin_par(gclean: np.typing.ArrayLike, tgyr: np.typing.ArrayLike) -> tuple[float,np.typing.NDArray|None,dict|None]:
+    """Analytically marginalizes over the linear Gaia parameters (ra* and dec offsets and proper motions) with least squares.
+    Returns the combined log probability due to the model (including these linear parameters) and the penalty for these parameters.
+    Also returns those parameters and a dict pointing each parameter to its index in the parameter array. If all of these
+    parameters were fixed by the user, instead returns None for both of these objects.
+
+    Args:
+        gclean (ArrayLike): Array of Gaia AL values with the Keplerian model subtracted.
+        tgyr (ArrayLike): Array of times for the Gaia AL values, relative to the Gaia reference epoch, in years.
+
+    Returns:
+        A 3-tuple containing
+
+        - **like** (*float*): The log likelihood value from the Gaia model.
+        - **X** (*NDArray or None*): The linear parameters from least squares, if any.
+        - **parlist** (*dict or None*): A dict pointing each parameter name to its index in X, if any.
+    """
     
     M = []
     parlist = {}
