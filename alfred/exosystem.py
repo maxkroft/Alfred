@@ -30,6 +30,7 @@ import time
 from typing import Literal
 from contextlib import nullcontext
 import math
+import gc
 
 from alfred._orbit_funcs import _rvModel, _astrometryModel
 from alfred.priors import AllPriors
@@ -2638,6 +2639,8 @@ class ExoSystem:
 
         import matplotlib.patheffects as pe
         import matplotlib.pyplot as plt
+        import matplotlib as mpl
+        from matplotlib.collections import LineCollection
 
         num1, num2 = 0, 0
         vargrid = []
@@ -2670,59 +2673,71 @@ class ExoSystem:
 
             num1 = max(num1, len(vargrid[-1]))
 
-        fig, ax = plt.subplots(num1, num2, figsize = (7*num2, 2*num1), sharex = True, layout = 'constrained')
+        n_steps, n_walkers, _ = self.samples.shape
+        steps = np.arange(n_steps, dtype=np.float32)
 
-        if num2 == 1:
-            ax = np.array([ax.T]).T
+        with mpl.rc_context({"path.simplify": True, "path.simplify_threshold": 0.5, "agg.path.chunksize": 10000}):
 
-        j = 0
-        for i in range(self.n):
+            fig, ax = plt.subplots(num1, num2, figsize = (7*num2, 2*num1), sharex = True, constrained_layout = False)
+            fig.subplots_adjust(left=0.06, right=0.99, bottom=0.04, top=0.99, hspace=0.08, wspace=0.15)
 
-            if not self.is_fit[i]:
+            if num2 == 1:
+                ax = np.array([ax.T]).T
 
-                continue
+            stroke = [pe.withStroke(linewidth=3, foreground="white")]
 
-            ax[0][j].set_title('Planet {0}'.format(i+1))
+            def _add_walkers(axis, chain_2d, label):
+                segs = np.empty((n_walkers, n_steps, 2), dtype=np.float64)
+                segs[:, :, 0] = steps
+                segs[:, :, 1] = chain_2d.T
+                lc = LineCollection(segs, colors="black", alpha=0.2, linewidths=0.6, rasterized=True)
+                axis.add_collection(lc)
+                axis.set_xlim(0, n_steps - 1)
+                axis.set_ylim(np.nanmin(chain_2d), np.nanmax(chain_2d))
+                axis.text(0.01, 0.99, label, fontsize=20, ha="left", va="top", transform=axis.transAxes, path_effects=stroke)
 
-            for k in range(len(vargrid[j])):
+            j = 0
+            for i in range(self.n):
 
-                v = self.parnames[vargrid[j][k]+' {0}'.format(i+1)]
-                ax[k][j].plot(self.samples[:,:,v], color = 'black', alpha = 0.2)
-                ax[k][j].text(0.01, 0.99, vargrid[j][k], fontsize = 20, ha = 'left', va = 'top', transform = ax[k][j].transAxes, path_effects=[pe.withStroke(linewidth=3, foreground="white")])
+                if not self.is_fit[i]:
 
-            for k in range(len(vargrid[j]), num1):
+                    continue
 
-                plt.setp(ax[k][j].get_xticklabels(), visible = False)
-                plt.setp(ax[k][j].get_yticklabels(), visible = False)
-                ax[k][j].axis('off')
+                ax[0][j].set_title('Planet {0}'.format(i+1))
 
-            j += 1
+                for k in range(len(vargrid[j])):
 
-        if self.fit_gaia and not self.fit_star:
+                    v = self.parnames[vargrid[j][k]+' {0}'.format(i+1)]
+                    _add_walkers(ax[k][j], self.samples[:,:,v], vargrid[j][k])
 
-            ax[0][j].set_title('Star')
+                for k in range(len(vargrid[j]), num1):
+                    ax[k][j].axis('off')
 
-            for k in range(len(vargrid[j])):
+                j += 1
 
-                v = self.parnames[vargrid[j][k]]
-                ax[k][j].plot(self.samples[:,:,v], color = 'black', alpha = 0.2)
-                ax[k][j].text(0.01, 0.99, vargrid[j][k], fontsize = 20, ha = 'left', va = 'top', transform = ax[k][j].transAxes, path_effects=[pe.withStroke(linewidth=3, foreground="white")])
+            if self.fit_gaia and not self.fit_star:
 
-            for k in range(len(vargrid[j]), num1):
+                ax[0][j].set_title('Star')
 
-                plt.setp(ax[k][j].get_xticklabels(), visible = False)
-                plt.setp(ax[k][j].get_yticklabels(), visible = False)
-                ax[k][j].axis('off')
+                for k in range(len(vargrid[j])):
 
-        fig.supxlabel('N Steps')
+                    v = self.parnames[vargrid[j][k]]
+                    _add_walkers(ax[k][j], self.samples[:,:,v], vargrid[j][k])
+        
+                for k in range(len(vargrid[j]), num1):
+                    ax[k][j].axis('off')
 
-        fig.savefig(self.direc+'Plots/'+name+'/pl_chains.png')
+            fig.supxlabel('N Steps')
 
-        if show_plot:
-            plt.show()
+            fig.savefig(self.direc+'Plots/'+name+'/pl_chains.png', dpi = 100)
 
-        else:
-            plt.close()
+            if show_plot:
+                plt.show()
+
+            else:
+                plt.close()
+
+            gc.collect()
 
 
     def plot_ttv_chains(self, name: str, show_plot = True):
@@ -2735,58 +2750,76 @@ class ExoSystem:
             show_plot (bool, optional): Whether or not to show the plot. Default is True.
         """
 
+        import matplotlib.patheffects as pe
         import matplotlib.pyplot as plt
+        import matplotlib as mpl
+        from matplotlib.collections import LineCollection
 
         n = 0
         for x in self.ttvi:
             n = max(n,len(self.ttvi[x]))
 
-        fig, ax = plt.subplots(n, self.nttv, figsize = (7*self.nttv, 12), sharex = True, layout = 'constrained')
+        n_steps, n_walkers, _ = self.samples.shape
+        steps = np.arange(n_steps, dtype=np.float32)
 
-        if self.nttv == 1:
-            ax = np.array([ax.T]).T
+        with mpl.rc_context({"path.simplify": True, "path.simplify_threshold": 0.5, "agg.path.chunksize": 10000}):
 
-        for i in range(self.n):
+            fig, ax = plt.subplots(n, self.nttv, figsize = (7*self.nttv, 12), sharex = True, constraineed_layout = False)
+            fig.subplots_adjust(left=0.06, right=0.99, bottom=0.04, top=0.99, hspace=0.08, wspace=0.15)
 
-            if not self.is_transit[i]:
-                continue
+            stroke = [pe.withStroke(linewidth=3, foreground="white")]
 
-            if not self.fit_ttv[i]:
-                continue
+            def _add_walkers(axis, chain_2d, label):
+                segs = np.empty((n_walkers, n_steps, 2), dtype=np.float64)
+                segs[:, :, 0] = steps
+                segs[:, :, 1] = chain_2d.T
+                lc = LineCollection(segs, colors="black", alpha=0.2, linewidths=0.6, rasterized=True)
+                axis.add_collection(lc)
+                axis.set_xlim(0, n_steps - 1)
+                axis.set_ylim(np.nanmin(chain_2d), np.nanmax(chain_2d))
+                axis.text(0.01, 0.99, label, fontsize=20, ha="left", va="top", transform=axis.transAxes, path_effects=stroke)
 
-            k = np.sum(self.fit_ttv[:i])
+            if self.nttv == 1:
+                ax = np.array([ax.T]).T
 
-            ax[0][k].set_title('Planet {0}'.format(i+1))
+            for i in range(self.n):
 
-            for z in range(len(self.ttvi['{0}'.format(i+1)])):
-                
-                if 'TT {0} {1}'.format(i+1, z+1) in self.parnames:
-                    v = self.parnames['TT {0} {1}'.format(i+1, z+1)]
-                    ax[z][k].plot(self.samples[:,:,v], color = 'black', alpha = 0.2)
+                if not self.is_transit[i]:
+                    continue
 
-                else:
+                if not self.fit_ttv[i]:
+                    continue
 
-                    plt.setp(ax[z][k].get_xticklabels(), visible = False)
-                    plt.setp(ax[z][k].get_yticklabels(), visible = False)
+                k = np.sum(self.fit_ttv[:i])
+
+                ax[0][k].set_title('Planet {0}'.format(i+1))
+
+                for z in range(len(self.ttvi['{0}'.format(i+1)])):
+                    
+                    if 'TT {0} {1}'.format(i+1, z+1) in self.parnames:
+                        v = self.parnames['TT {0} {1}'.format(i+1, z+1)]
+                        _add_walkers(ax[z][k], self.samples[:,:,v], 'TT {0}'.format(z+1))
+
+                    else:
+                        ax[z][k].axis('off')
+
+                for z in range(len(self.ttvi['{0}'.format(i+1)]), n):
+
                     ax[z][k].axis('off')
 
-            for z in range(len(self.ttvi['{0}'.format(i+1)]), n):
 
-                plt.setp(ax[z][k].get_xticklabels(), visible = False)
-                plt.setp(ax[z][k].get_yticklabels(), visible = False)
-                ax[z][k].axis('off')
+            fig.supxlabel('N Steps')
+            fig.supylabel('Transit Times')
 
+            fig.savefig(self.direc+'Plots/'+name+'/tt_chains.png', dpi = 100)
 
-        fig.supxlabel('N Steps')
-        fig.supylabel('Transit Times')
+            if show_plot:
+                plt.show()
 
-        fig.savefig(self.direc+'Plots/'+name+'/tt_chains.png')
+            else:
+                plt.close()
 
-        if show_plot:
-            plt.show()
-
-        else:
-            plt.close()
+            gc.collect()
 
 
     def plot_det_chains(self, name: str, show_plot = True):
@@ -2800,46 +2833,65 @@ class ExoSystem:
         """
 
         import matplotlib.pyplot as plt
+        import matplotlib as mpl
+        from matplotlib.collections import LineCollection
 
-        fig, ax = plt.subplots(np.sum(self.detrend), 3, figsize = (15, 3*len(self.tt)), sharex = True, layout = 'constrained')
+        n_steps, n_walkers, _ = self.samples.shape
+        steps = np.arange(n_steps, dtype=np.float32)
 
-        if np.sum(self.detrend) == 1:
-            ax = np.array([ax])
+        with mpl.rc_context({"path.simplify": True, "path.simplify_threshold": 0.5, "agg.path.chunksize": 10000}):
 
-        for j in range(len(self.tt)):
+            fig, ax = plt.subplots(np.sum(self.detrend), 3, figsize = (15, 3*np.sum(self.detrend)), sharex = True, constrained_layout = False)
+            fig.subplots_adjust(left=0.06, right=0.99, bottom=0.04, top=0.99, hspace=0.08, wspace=0.15)
 
-            if not self.detrend[j]:
-                continue
+            def _add_walkers(axis, chain_2d):
+                segs = np.empty((n_walkers, n_steps, 2), dtype=np.float64)
+                segs[:, :, 0] = steps
+                segs[:, :, 1] = chain_2d.T
+                lc = LineCollection(segs, colors="black", alpha=0.2, linewidths=0.6, rasterized=True)
+                axis.add_collection(lc)
+                axis.set_xlim(0, n_steps - 1)
+                axis.set_ylim(np.nanmin(chain_2d), np.nanmax(chain_2d))
 
-            i = np.sum(self.detrend[:j])
+            if np.sum(self.detrend) == 1:
+                ax = np.array([ax])
 
-            ax[i][0].set_ylabel('{0}'.format(self.lcnames[j]))
+            for j in range(len(self.tt)):
 
-            if 'F0 {0}'.format(self.lcnames[j]) in self.parnames:
-                v = self.parnames['F0 {0}'.format(self.lcnames[j])]
-                ax[i][0].plot(self.samples[:,:,v], color = 'black', alpha = 0.2)
+                if not self.detrend[j]:
+                    continue
 
-            if 'log(rho_gp) {0}'.format(self.lcnames[j]) in self.parnames:
-                v = self.parnames['log(rho_gp) {0}'.format(self.lcnames[j])]
-                ax[i][1].plot(self.samples[:,:,v], color = 'black', alpha = 0.2)
+                i = np.sum(self.detrend[:j])
 
-            if 'log(sigma_gp) {0}'.format(self.lcnames[j]) in self.parnames:
-                v = self.parnames['log(sigma_gp) {0}'.format(self.lcnames[j])]
-                ax[i][2].plot(self.samples[:,:,v], color = 'black', alpha = 0.2)
+                ax[i][0].set_ylabel('{0}'.format(self.lcnames[j]))
 
-        ax[0][0].set_title('F0')
-        ax[0][1].set_title('log(rho_gp)')
-        ax[0][2].set_title('log(sigma_gp)')
+                if 'F0 {0}'.format(self.lcnames[j]) in self.parnames:
+                    v = self.parnames['F0 {0}'.format(self.lcnames[j])]
+                    _add_walkers(ax[i][0], self.samples[:,:,v])
 
-        fig.supxlabel('N Steps')
+                if 'log(rho_gp) {0}'.format(self.lcnames[j]) in self.parnames:
+                    v = self.parnames['log(rho_gp) {0}'.format(self.lcnames[j])]
+                    _add_walkers(ax[i][1], self.samples[:,:,v])
 
-        fig.savefig(self.direc+'Plots/'+name+'/gp_chains.png')
+                if 'log(sigma_gp) {0}'.format(self.lcnames[j]) in self.parnames:
+                    v = self.parnames['log(sigma_gp) {0}'.format(self.lcnames[j])]
+                    _add_walkers(ax[i][2], self.samples[:,:,v])
 
-        if show_plot:
-            plt.show()
+            ax[0][0].set_title('F0')
+            ax[0][1].set_title('log(rho_gp)')
+            ax[0][2].set_title('log(sigma_gp)')
 
-        else:
-            plt.close()
+            fig.supxlabel('N Steps')
+
+            fig.savefig(self.direc+'Plots/'+name+'/gp_chains.png', dpi = 100)
+
+            if show_plot:
+                plt.show()
+
+            else:
+                plt.close()
+
+            gc.collect()
 
 
     def plot_star_chains(self, name: str, show_plot = True):
@@ -2853,25 +2905,44 @@ class ExoSystem:
         """
 
         import matplotlib.pyplot as plt
+        import matplotlib as mpl
+        from matplotlib.collections import LineCollection
 
-        fig, ax = plt.subplots(5, figsize = (7, 12), sharex = True, layout = 'constrained')
+        n_steps, n_walkers, _ = self.samples.shape
+        steps = np.arange(n_steps, dtype=np.float32)
 
-        for i, z in enumerate(['eep','log10(age)','feh','plx','AV']):
+        with mpl.rc_context({"path.simplify": True, "path.simplify_threshold": 0.5, "agg.path.chunksize": 10000}):
 
-            if z in self.parnames:
-                v = self.parnames[z]
-                ax[i].plot(self.samples[:,:,v], color = 'black', alpha = 0.2)
-                ax[i].set_ylabel(z)
+            fig, ax = plt.subplots(5, figsize = (7, 12), sharex = True, constrained_layout = False)
+            fig.subplots_adjust(left=0.06, right=0.99, bottom=0.04, top=0.99, hspace=0.08, wspace=0.15)
 
-        fig.supxlabel('N Steps')
+            def _add_walkers(axis, chain_2d):
+                segs = np.empty((n_walkers, n_steps, 2), dtype=np.float64)
+                segs[:, :, 0] = steps
+                segs[:, :, 1] = chain_2d.T
+                lc = LineCollection(segs, colors="black", alpha=0.2, linewidths=0.6, rasterized=True)
+                axis.add_collection(lc)
+                axis.set_xlim(0, n_steps - 1)
+                axis.set_ylim(np.nanmin(chain_2d), np.nanmax(chain_2d))
 
-        fig.savefig(self.direc+'Plots/'+name+'/star_chains.png')
+            for i, z in enumerate(['eep','log10(age)','feh','plx','AV']):
 
-        if show_plot:
-            plt.show()
+                if z in self.parnames:
+                    v = self.parnames[z]
+                    _add_walkers(ax[i], self.samples[:,:,v])
+                    ax[i].set_ylabel(z)
 
-        else:
-            plt.close()
+            fig.supxlabel('N Steps')
+
+            fig.savefig(self.direc+'Plots/'+name+'/star_chains.png', dpi = 100)
+
+            if show_plot:
+                plt.show()
+
+            else:
+                plt.close()
+
+            gc.collect()
 
 
     def plot_big_chains(self, name: str, show_plot = False):
@@ -2886,49 +2957,57 @@ class ExoSystem:
 
         import matplotlib.patheffects as pe
         import matplotlib.pyplot as plt
+        import matplotlib as mpl
+        from matplotlib.collections import LineCollection
 
         n = len(self.parnames) + 1
          
         num1, num2 = min(n,10), (n-1)//10 + 1
 
-        fig, ax = plt.subplots(num1, num2, figsize = (7*num2, 18*num1/10), sharex = True, layout = 'constrained')
+        n_steps, n_walkers, _ = self.samples.shape
+        steps = np.arange(n_steps, dtype=np.float32)
 
-        if num2 == 1:
-            ax = np.array([ax.T]).T
+        with mpl.rc_context({"path.simplify": True, "path.simplify_threshold": 0.5, "agg.path.chunksize": 10000}):
 
-        for k, v in self.parnames.items():
+            fig, ax = plt.subplots(num1, num2, figsize = (7*num2, 18*num1/10), sharex = True, constrained_layout = False)
+            fig.subplots_adjust(left=0.06, right=0.99, bottom=0.04, top=0.99, hspace=0.08, wspace=0.15)
 
-            i = v%10
-            j = v//10
+            if num2 == 1:
+                ax = np.array([ax.T]).T
 
-            ax[i][j].plot(self.samples[:,:,v], color = 'black', alpha = 0.2)
-            ax[i][j].text(0.01, 0.99, k, fontsize = 20, ha = 'left', va = 'top', transform = ax[i][j].transAxes, path_effects=[pe.withStroke(linewidth=3, foreground="white")])
+            stroke = [pe.withStroke(linewidth=3, foreground="white")]
 
-        v = n-1
-        i = v%10
-        j = v//10
+            def _add_walkers(axis, chain_2d, label):
+                segs = np.empty((n_walkers, n_steps, 2), dtype=np.float64)
+                segs[:, :, 0] = steps
+                segs[:, :, 1] = chain_2d.T
+                lc = LineCollection(segs, colors="black", alpha=0.2, linewidths=0.6, rasterized=True)
+                axis.add_collection(lc)
+                axis.set_xlim(0, n_steps - 1)
+                axis.set_ylim(np.nanmin(chain_2d), np.nanmax(chain_2d))
+                axis.text(0.01, 0.99, label, fontsize=20, ha="left", va="top", transform=axis.transAxes, path_effects=stroke)
 
-        ax[i][j].plot(self.log_likes, color = 'black', alpha = 0.2)
-        ax[i][j].text(0.01, 0.99, 'log(prob)', fontsize = 20, ha = 'left', va = 'top', transform = ax[i][j].transAxes, path_effects=[pe.withStroke(linewidth=3, foreground="white")])
 
-        for k in range(n, num1*num2):
+            for k, v in self.parnames.items():
+                _add_walkers(ax[v%10][v//10], self.samples[:,:,v], k)
 
-            i = k%10
-            j = k//10
+            v = n-1
+            _add_walkers(ax[v%10][v//10], self.log_likes, "log(prob)")
 
-            plt.setp(ax[i][j].get_xticklabels(), visible = False)
-            plt.setp(ax[i][j].get_yticklabels(), visible = False)
-            ax[i][j].axis('off')
+            for k in range(n, num1*num2):
+                ax[k%10][k//10].axis("off")
 
-        fig.supxlabel('N Steps')
+            fig.supxlabel('N Steps')
 
-        fig.savefig(self.direc+'Plots/'+name+'/bigchains.png')
+            fig.savefig(self.direc+'Plots/'+name+'/bigchains.png', dpi = 100)
 
-        if show_plot:
-            plt.show()
+            if show_plot:
+                plt.show()
 
-        else:
-            plt.close()
+            else:
+                plt.close()
+
+            gc.collect()
 
 
     def plot_pl_corner(self, name: str, show_plot = True):
@@ -2983,13 +3062,15 @@ class ExoSystem:
 
             plt.tight_layout()
 
-            fig.savefig(self.direc+'Plots/'+name+'/p{0}_corner.png'.format(i+1))
+            fig.savefig(self.direc+'Plots/'+name+'/p{0}_corner.png'.format(i+1), dpi = 100)
 
             if show_plot:
                 plt.show()
 
             else:
                 plt.close()
+
+            gc.collect()
 
 
     def plot_star_corner(self, name: str, show_plot = True):
@@ -3019,13 +3100,15 @@ class ExoSystem:
 
         plt.tight_layout()
 
-        fig.savefig(self.direc+'Plots/'+name+'/star_corner_fit.png')
+        fig.savefig(self.direc+'Plots/'+name+'/star_corner_fit.png', dpi = 100)
 
         if show_plot:
             plt.show()
 
         else:
             plt.close()
+
+        gc.collect()
 
 
         fig = self.starmod.corner_observed()
@@ -3034,12 +3117,14 @@ class ExoSystem:
 
         plt.tight_layout()
 
-        fig.savefig(self.direc+'Plots/'+name+'/star_corner_observed.png')
+        fig.savefig(self.direc+'Plots/'+name+'/star_corner_observed.png', dpi = 100)
 
         if show_plot:
             plt.show()
         else:
             plt.close()
+
+        gc.collect()
 
 
         fig = self.starmod.corner_physical()
@@ -3048,12 +3133,14 @@ class ExoSystem:
 
         plt.tight_layout()
 
-        fig.savefig(self.direc+'Plots/'+name+'/star_corner_physical.png')
+        fig.savefig(self.direc+'Plots/'+name+'/star_corner_physical.png', dpi = 100)
 
         if show_plot:
             plt.show()
         else:
             plt.close()
+
+        gc.collect()
 
 
     def plot_big_corner(self, name: str, show_plot = False):
@@ -3074,15 +3161,31 @@ class ExoSystem:
 
         samps = np.array([self.res[keys[i]] for i in range(len(keys))]).T
 
-        fig = corner.corner(samps, labels = keys)
+        fig = corner.corner(
+            samps,
+            labels=keys,
+            bins=30,
+            smooth=1.0,
+            plot_datapoints=False,
+            plot_density=True,
+            fill_contours=False,
+            no_fill_contours=True,
+            levels=(0.393, 0.865, 0.989),
+            contour_kwargs={"linewidths": 0.8, "colors": "black"},
+            hist_kwargs={"linewidth": 1.0, "color": "black"},
+            label_kwargs={"fontsize": 18},
+            max_n_ticks=3,
+        )
 
-        fig.savefig(self.direc+'Plots/'+name+'/bigcorner.png')
+        fig.savefig(self.direc+'Plots/'+name+'/bigcorner.png', dpi = 100)
 
         if show_plot:
             plt.show()
 
         else:
             plt.close()
+
+        gc.collect()
 
 
     def gen_lcs(self, name: str):
@@ -3560,6 +3663,8 @@ class ExoSystem:
             else:
                 plt.close()
 
+            gc.collect()
+
 
     def plot_lc_phase(self, name: str, show_plot = True):
         """Plots phased light curve fits for each planet in each data set. Saves to the folder in Plots set by name. Each data set plot is named
@@ -3783,6 +3888,8 @@ class ExoSystem:
             else:
                 plt.close()
 
+            gc.collect()
+
 
         alpha = 0.1
 
@@ -3940,6 +4047,8 @@ class ExoSystem:
 
             else:
                 plt.close()
+
+            gc.collect()
 
 
     def gen_rv(self, name: str):
@@ -4278,6 +4387,8 @@ class ExoSystem:
         else:
             plt.close()
 
+        gc.collect()
+
 
     def gen_Gaia_astrometry(self, name: str):
         """Generates Gaia astrometry models from the best fit parameters. Saves these to the pickle file Output/name_gaiam.p. These astrometry models
@@ -4559,6 +4670,8 @@ class ExoSystem:
         else:
             plt.close()
 
+        gc.collect()
+
     
     def plot_Gaia_onsky(self, name: str, show_plot = True):
         """Plots the best fit Gaia astrometic model to the data. Saves to the folder in Plots set by name. The plot is named gaia_onsky.png. Shows
@@ -4718,6 +4831,8 @@ class ExoSystem:
 
         else:
             plt.close()
+
+        gc.collect()
 
 
 
