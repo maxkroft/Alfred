@@ -2491,8 +2491,10 @@ class ExoSystem:
         self.log_likes = z['log_like']
         try:
             self.lin_par = z['lin_par']
+            self.lin_names = list(self.lin_par.dtype.names)
         except:
-            pass
+            self.lin_par = None
+            self.lin_names = []
         self.flatten_chains()
 
     
