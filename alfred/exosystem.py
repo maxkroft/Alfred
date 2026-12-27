@@ -687,7 +687,10 @@ class ExoSystem:
 
             self.misti = get_ichrone('mist', bands = list(self.magbands))
 
-            props = {'parallax': (self.plx, self.plxerr), 'Teff': (self.Ts, self.Tserr)}
+            props = {'Teff': (self.Ts, self.Tserr)}
+
+            if not self.fit_gaia:
+                props['parallax'] = (self.plx, self.plxerr)
 
             if not np.isnan(self.logg):
                 props['logg'] = (self.logg, self.loggerr)
