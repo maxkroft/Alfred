@@ -495,8 +495,8 @@ class ExoSystem:
     def fit(self, name: str, fit_transit: bool, fit_rv: bool, fit_gaia: bool, fit_star: bool, nburn: int | float, nrun: int,
             parallel: bool | int | Literal['auto'] = False, sampler_type: Literal['emcee','zeus'] = 'emcee', min_nrun: int = 500, ntau: int = 50,
             dtau: float = 0.01, nwalk: int = 0, use_priors = False, fit_ld = False, fit_rhostar = False, sigma_clip: float = 5,
-            lc_supersample_size: int = 600, rv_bkg_order: int = 0, star_run: str = None, save_samples = False, show_plots = True,
-            skip_state_check = False, conv_check_inter: int = 500, thin = 20) -> None:
+            lc_supersample_size: int = 600, rv_bkg_order: int = 0, star_run: str | np.typing.ArrayLike | None = None, save_samples = False, show_plots = True,
+            skip_state_check = False, conv_check_inter: int = 500, thin = 20, sample_thin = 1) -> None:
         """Fit the light curve, RV, and/or stellar data for this ExoSystem using MCMC.
         
         Parameter optimization is done with scipy minimize before running MCMC. Additionally, when fitting transits to the light curves,
@@ -541,7 +541,7 @@ class ExoSystem:
             sampler_type ('emcee' or 'zeus', optional): Which MCMC sampler to use. emcee is an affine invariant MCMC ensemble sampler. zeus is an MCMC
                 ensemble slice sampler. emcee steps are computed more quickly than zeus, but zeus will converge with less steps. The default is 'emcee'.
 
-            min_nrun (int, optional): Minimum number of MCMC steps to run even if the chains converge sooner. Default is 500.
+            min_nrun (int, optional): Minimum number of MCMC steps to run even if the chains converge sooner. Default is 500. Minimum is 100.
 
             ntau (int, optional): For convergence, the chain length must reach ntau times the maximum integrated autocorrelation time of the chains.
                 Default is 50.
@@ -557,8 +557,8 @@ class ExoSystem:
                 initialization. Default is False.
             
             fit_ld (bool, optional): Whether or not to fit quadratic limb darkening coefficients as free parameters, or leave them as the constants
-            set by init_ld. If fit_star is True, limb darkening coefficients are generated at each step from grids rather than fit as free parameters.
-            Default is False.
+                set by init_ld. If fit_star is True, limb darkening coefficients are generated at each step from grids rather than fit as free parameters.
+                Default is False.
 
             fit_rhostar(bool, optional): Whether or not to fit for a single log(rhostar) parameter rather than individual log(a/rs) values for each
                 planet during a transit fit. When also fitting Gaia astrometry, log(rhostar) will be combined with rstar to compute mstar for the
@@ -583,9 +583,14 @@ class ExoSystem:
             rv_bkg_order (int, optional): Polynomial order for the background trend fit to the RV data. Can be 0 (for a flat line), 1 (for a slope),
                 or 2 (for a quadratic). Default is 0.
             
-            star_run (str, optional): Name of a previous fit run that included stellar parameters. If specified, provides starting values for the
-                stellar parameters in this fit. If not specified, or it doesn't exist, runs a star only fit before continuing to get physical starting
-                parameters. Default is None.
+            star_run (str or ArrayLike, optional): Specifies where to initialize stellar parameters when fit_star is True.
+                
+                Can pass a string, the name of a previous fit run that used fit_star to use the median stellar parameters from that run.
+                
+                Alternatively, can pass an array of length 5 of initial stellar parameters, formatted exactly in this order
+                [eep, log10(age), feh, plx, AV].
+                
+                If the run does not exist or star_run is None, runs a star only fit before continuing to get physical starting parameters. Default is None.
             
             save_samples (bool, optional): Whether or not to save the full, unflattened, un-thinned MCMC chains to a pickle file. This can be handy
                 if you expect to want to remove problematic walkers that wandered off from the final results. Most of the time this isn't necessary,
@@ -599,14 +604,18 @@ class ExoSystem:
             conv_check_inter (int, optional): Number of MCMC steps between convergence checks. Default is 500.
 
             thin (int, optional): Factor by which to thin the flattened MCMC samples. For instance, thin = 20 would mean that every 20th sample is kept.
-            To keep every sample in the flattened chains, use thin = 1. Default is 20.
+                To keep every sample in the flattened chains, use thin = 1. Default is 20.
+
+            sample_thin (int, optional): During sampling, only saves every sample_thin steps to preserve ram. Still goes through all production steps.
+                thin is rescaled by sample_thin (rounded to nearest int) so that the final chains aren't double thinned. Also rescales nrun,
+                min_nrun, and conv_check_inter to still use the input values despite thinning. Default is 1 (no sample thinning).
         """
 
         from astropy.table import Table
 
         self.nburn = nburn
-        self.nrun = nrun
-        self.min_nrun = min_nrun
+        self.nrun = int(nrun/sample_thin)
+        self.min_nrun = max(100,int(min_nrun/sample_thin))
         self.ntau = ntau
         self.dtau = dtau
         self.nwalk = nwalk
@@ -621,8 +630,9 @@ class ExoSystem:
         self.parallel = parallel
         self.sampler_type = sampler_type
         self.lc_supersample_size = lc_supersample_size
-        self.conv_check_inter = conv_check_inter
-        self.thin = thin
+        self.conv_check_inter = int(conv_check_inter/sample_thin)
+        self.thin = max(1,int(thin/sample_thin))
+        self.sample_thin = max(1,sample_thin)
 
 
         if self.fit_transit and not np.any(self.is_transit):
@@ -799,26 +809,36 @@ class ExoSystem:
                     self.x0['sesw {0}'.format(i+1)] = self.sesinw[i]
 
         
-        if self.fit_star and (self.fit_transit or self.fit_rv):
+        if self.fit_star and self.fit_planets:
 
             if star_run is not None:
 
                 run_star_fit = False
 
-                try:
+                if type(star_run) == str:
 
-                    self.load_results(star_run)
+                    try:
 
-                    self.x0['eep'] = np.median(self.res['eep'])
-                    self.x0['log10(age)'] = np.median(self.res['log10(age)'])
-                    self.x0['feh'] = np.median(self.res['feh'])
-                    self.x0['plx'] = np.median(self.res['plx'])
-                    self.x0['AV'] = np.median(self.res['AV'])
+                        self.load_results(star_run)
 
-                except:
+                        self.x0['eep'] = np.median(self.res['eep'])
+                        self.x0['log10(age)'] = np.median(self.res['log10(age)'])
+                        self.x0['feh'] = np.median(self.res['feh'])
+                        self.x0['plx'] = np.median(self.res['plx'])
+                        self.x0['AV'] = np.median(self.res['AV'])
 
-                    print('star_run {0} does not exist. Will run an initial star only optimization.'.format(star_run))
-                    run_star_fit = True
+                    except:
+
+                        print('star_run {0} does not exist. Will run an initial star only optimization.'.format(star_run))
+                        run_star_fit = True
+
+                else:
+
+                    self.x0['eep'] = star_run[0]
+                    self.x0['log10(age)'] = star_run[1]
+                    self.x0['feh'] = star_run[2]
+                    self.x0['plx'] = star_run[3]
+                    self.x0['AV'] = star_run[4]
 
             else:
 
@@ -1442,8 +1462,23 @@ class ExoSystem:
                 if 'F0' in k0:
                     trial[self.parnames[k]] = np.random.normal(self.x[k], 1e-4, 2*self.nwalk)
 
-            lp = self.allpriors.apply({k: trial[self.parnames[k]] for k in self.parnames} | self.fixed)
+            pardict = {k: trial[self.parnames[k]] for k in self.parnames} | self.fixed
+
+            lp = np.zeros(trial.shape[1])
+
+            if self.fit_star:
+
+                lp += np.array([self.starmod.lnprior([pardict['eep'][j], pardict['log10(age)'][j], pardict['feh'][j], 1000/pardict['plx'][j], pardict['AV'][j]]) for j in range(trial.shape[1])])
+
+                rstar, mstar, rhostar = self.misti.interp_value([pardict['eep'],pardict['log10(age)'],pardict['feh']],['radius','mass','density']).T
+
+                pardict['mstar'] = mstar
+                pardict['rstar'] = rstar
+                pardict['log(rhostar)'] = np.log(rhostar)
+
+            lp += self.allpriors.apply(pardict)
             valid = np.isfinite(lp) & np.all(np.isfinite(trial), axis = 0)
+
             pos = np.append(pos, trial[:,valid], axis = 1)
 
         pos = pos.T[:self.nwalk]
@@ -1473,13 +1508,15 @@ class ExoSystem:
                           'blobs_dtype': blobs_dtype,
                           }
 
+        run_sample_kwargs = {'thin_by': self.sample_thin}
+
         if self.sampler_type == 'emcee':
 
             sampler_kwargs.update({'log_prob_fn': log_like,
                                    'parameter_names': self.parnames
                                    })
 
-            run_sample_kwargs = {'skip_initial_state_check': skip_state_check}
+            run_sample_kwargs.update({'skip_initial_state_check': skip_state_check})
 
             conv_func = check_emcee_conv
             sampler = emcee.EnsembleSampler
@@ -1491,7 +1528,7 @@ class ExoSystem:
                                    'verbose': False,
                                    })
 
-            run_sample_kwargs = {'progress': False}
+            run_sample_kwargs.update({'progress': False})
 
             conv_func = check_zeus_conv
             sampler = zeus.EnsembleSampler
@@ -1521,7 +1558,7 @@ class ExoSystem:
 
                 prog = 'notebook' if is_notebook and self.sampler_type == 'emcee' else True
 
-                pos = self.sampler.run_mcmc(pos, self.nburn, progress = prog)
+                pos = self.sampler.run_mcmc(pos, int(self.nburn/100), progress = prog, thin_by = 100)
                 self.sampler.reset()
 
             elif isinstance(self.nburn, float):
@@ -1547,7 +1584,7 @@ class ExoSystem:
                     conv, last_tau = conv_func(self.sampler, it, last_tau, burnin, ntau = self.ntau, deltatau = self.dtau)
 
                     if last_tau is not None:
-                        pbar.set_description(f"MCMC Sampling (𝜏: {last_tau:.1f})")
+                        pbar.set_description(f"MCMC Sampling (𝜏: {last_tau*self.sample_thin:.1f})")
 
                     if conv:
                         pbar.total = it
@@ -1772,11 +1809,11 @@ class ExoSystem:
 
                     last_tau = np.max(zeus.AutoCorrTime(self.samples))
     
-                with tqdm(total=nrun, desc="MCMC Sampling", unit="step") as pbar:
+                with tqdm(total=nrun*self.sample_thin, desc="MCMC Sampling", unit="step") as pbar:
     
                     for it, state in enumerate(self.sampler.sample(state, iterations = nrun, **run_sample_kwargs), start = 1):
     
-                        pbar.update(1)
+                        pbar.update(self.sample_thin)
     
                         if it < min_it or it%self.conv_check_inter != 0:
                             continue
@@ -1787,11 +1824,11 @@ class ExoSystem:
                             pbar.set_description(f"MCMC Sampling (𝜏: {last_tau:.1f})")
     
                         if conv:
-                            pbar.total = it
+                            pbar.total = it*self.sample_thin
                             
                             if hasattr(pbar, "container"):
-                                pbar.container.children[1].max = it
-                                pbar.container.children[1].value = it
+                                pbar.container.children[1].max = it*self.sample_thin
+                                pbar.container.children[1].value = it*self.sample_thin
                                 pbar.container.children[1].bar_style = 'success'
     
                             pbar.refresh()
