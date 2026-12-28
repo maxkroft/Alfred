@@ -1891,20 +1891,28 @@ class ExoSystem:
 
         if self.fit_star:
 
-            self.starmod._derived_samples = self.misti(*[self.res[x] if x in self.res else [self.fixed[x]]*n for x in ['eep','log10(age)','feh','distance','AV']])
+            interp_par = []
+            for z in ['eep','log10(age)','feh','plx','AV']:
+                x = self.res[z] if z in self.res else [self.fixed[z]]*n
+                if z == 'plx':
+                    interp_par.append(1000/x)
+                else:
+                    interp_par.append(x)
+
+            self.starmod._derived_samples = self.misti(*interp_par)
             self.starmod._derived_samples["parallax"] = self.res['plx']
             self.starmod._derived_samples["distance"] = 1000/self.res['plx']
             self.starmod._derived_samples["AV"] = self.res['AV']
 
-            self.dres['rstar'] = self.starmod._derived_samples['radius']
-            self.dres['mstar'] = self.starmod._derived_samples['mass']
-            self.dres['rhostar'] = self.starmod._derived_samples['density']
-            self.dres['mstar_init'] = self.starmod._derived_samples['initial_mass']
-            self.dres['Tstar'] = self.starmod._derived_samples['Teff']
-            self.dres['loggstar'] = self.starmod._derived_samples['logg']
-            self.dres['Lstar'] = 10**self.starmod._derived_samples['logL']
-            self.dres['Mbolstar'] = self.starmod._derived_samples['Mbol']
-            self.dres['distance'] = self.starmod._derived_samples['distance']
+            self.dres['rstar'] = np.array(self.starmod._derived_samples['radius'])
+            self.dres['mstar'] = np.array(self.starmod._derived_samples['mass'])
+            self.dres['rhostar'] =  np.array(self.starmod._derived_samples['density'])
+            self.dres['mstar_init'] = np.array(self.starmod._derived_samples['initial_mass'])
+            self.dres['Tstar'] = np.array(self.starmod._derived_samples['Teff'])
+            self.dres['loggstar'] = np.array(self.starmod._derived_samples['logg'])
+            self.dres['Lstar'] = np.array(10**self.starmod._derived_samples['logL'])
+            self.dres['Mbolstar'] = np.array(self.starmod._derived_samples['Mbol'])
+            self.dres['distance'] = np.array(self.starmod._derived_samples['distance'])
 
             rstar = self.dres['rstar']
             mstar = self.dres['mstar']
