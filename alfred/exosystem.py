@@ -556,8 +556,9 @@ class ExoSystem:
             use_priors (bool, optional): Whether or not to use user specified priors from the init_priors file specified during ExoSystem
                 initialization. Default is False.
             
-            fit_ld (bool, optional): Whether or not to fit quadratic limb darkening coefficients as free parameters. Will be overridden to False if
-                fit_star is True, as limb darkening coefficients are generated at each step in that case. Default is False.
+            fit_ld (bool, optional): Whether or not to fit quadratic limb darkening coefficients as free parameters, or leave them as the constants
+            set by init_ld. If fit_star is True, limb darkening coefficients are generated at each step from grids rather than fit as free parameters.
+            Default is False.
 
             fit_rhostar(bool, optional): Whether or not to fit for a single log(rhostar) parameter rather than individual log(a/rs) values for each
                 planet during a transit fit. When also fitting Gaia astrometry, log(rhostar) will be combined with rstar to compute mstar for the
@@ -681,8 +682,6 @@ class ExoSystem:
 
             from isochrones import SingleStarModel, get_ichrone
 
-            self.fit_ld = False
-
             self.fit_rhostar = False
 
             self.misti = get_ichrone('mist', bands = list(self.magbands))
@@ -703,15 +702,17 @@ class ExoSystem:
 
             self.starmod = SingleStarModel(self.misti, name = name, **props)
 
-            self.ldgrids = {}
+            if self.fit_ld:
 
-            from alfred.ld_grids import load_ld_grid
+                self.ldgrids = {}
 
-            for filt in np.unique(self.filters):                    
+                from alfred.ld_grids import load_ld_grid
 
-                interpu1, interpu2 = load_ld_grid(filt)
+                for filt in np.unique(self.filters):                    
 
-                self.ldgrids[filt] = [interpu1, interpu2]
+                    interpu1, interpu2 = load_ld_grid(filt)
+
+                    self.ldgrids[filt] = [interpu1, interpu2]
 
 
 
@@ -756,7 +757,7 @@ class ExoSystem:
 
                     self.x0['ror {0}'.format(i+1)] = self.ror[i]
 
-                    if not self.fit_rhostar:
+                    if not self.fit_rhostar and not self.fit_star:
 
                         self.x0['log(a/rs) {0}'.format(i+1)] = np.log(self.ar[i])                    
 
@@ -861,7 +862,7 @@ class ExoSystem:
                     gp = GaussianProcess(kernel = kernel)
                     self.gps.append(gp)
 
-            if self.fit_ld:
+            if self.fit_ld and not self.fit_star:
 
                 for filt in np.unique(self.filters):
 
@@ -1244,11 +1245,11 @@ class ExoSystem:
 
                 ld = self.ld[self.filters[j]]
 
-                if self.fit_ld:
+                if self.fit_ld and not self.fit_star:
 
                     ld = [y['u1 {0}'.format(self.filters[j])], y['u2 {0}'.format(self.filters[j])]]
 
-                if self.fit_star:
+                elif self.fit_ld and self.fit_star:
 
                     ld = [self.ldgrids[self.filters[j]][0]([Tstar, loggstar, y['feh']])[0], self.ldgrids[self.filters[j]][1]([Tstar, loggstar, y['feh']])[0]]
 
@@ -1910,12 +1911,14 @@ class ExoSystem:
             rhostar = self.dres['rhostar']
             T = self.dres['Tstar']
 
-            interp_input = np.array([self.dres['Tstar'], self.dres['loggstar'], self.res['feh']]).T
+            if self.fit_ld:
 
-            for filt in np.unique(self.filters):
+                interp_input = np.array([self.dres['Tstar'], self.dres['loggstar'], self.res['feh']]).T
 
-                self.dres['u1 {0}'.format(filt)] = self.ldgrids[filt][0](interp_input)
-                self.dres['u2 {0}'.format(filt)] = self.ldgrids[filt][1](interp_input)
+                for filt in np.unique(self.filters):
+
+                    self.dres['u1 {0}'.format(filt)] = self.ldgrids[filt][0](interp_input)
+                    self.dres['u2 {0}'.format(filt)] = self.ldgrids[filt][1](interp_input)
 
         else:
 
@@ -3237,15 +3240,17 @@ class ExoSystem:
 
         if self.fit_star:
 
-            self.ldgrids = {}
+            if self.fit_ld:
 
-            from alfred.ld_grids import load_ld_grid
+                self.ldgrids = {}
 
-            for filt in np.unique(self.filters):
+                from alfred.ld_grids import load_ld_grid
 
-                interpu1, interpu2 = load_ld_grid(filt)
+                for filt in np.unique(self.filters):
 
-                self.ldgrids[filt] = [interpu1, interpu2]
+                    interpu1, interpu2 = load_ld_grid(filt)
+
+                    self.ldgrids[filt] = [interpu1, interpu2]
 
             y['log(rhostar)'] = np.log(y['rhostar'])
 
@@ -3297,11 +3302,11 @@ class ExoSystem:
 
             ld = np.array(self.ld[filt])
 
-            if self.fit_ld:
+            if self.fit_ld and not self.fit_star:
 
                 ld = np.array([y['u1 {0}'.format(filt)], y['u2 {0}'.format(filt)]]).T
 
-            if self.fit_star:
+            elif self.fit_ld and self.fit_star:
 
                 starpars = np.array([y['Tstar'], y['loggstar'], y['feh']]).T
                 ld = np.array([self.ldgrids[filt][0](starpars)[0], self.ldgrids[filt][1](starpars)[0]]).T
@@ -3373,11 +3378,11 @@ class ExoSystem:
 
             ld = np.array(self.ld[self.filters[i]])
 
-            if self.fit_ld:
+            if self.fit_ld and not self.fit_star:
 
                 ld = np.array([y['u1 {0}'.format(self.filters[i])], y['u2 {0}'.format(self.filters[i])]]).T
 
-            if self.fit_star:
+            elif self.fit_ld and self.fit_star:
 
                 starpars = np.array([y['Tstar'], y['loggstar'], y['feh']]).T
                 ld = np.array([self.ldgrids[self.filters[i]][0](starpars)[0], self.ldgrids[self.filters[i]][1](starpars)[0]]).T
@@ -6167,11 +6172,11 @@ def log_like(par_in: dict) -> tuple[float,np.typing.NDArray]:
 
             ld = miniexs.ld[miniexs.filters[i]]
 
-            if miniexs.fit_ld:
+            if miniexs.fit_ld and not miniexs.fit_star:
 
                 ld = [par['u1 {0}'.format(miniexs.filters[i])], par['u2 {0}'.format(miniexs.filters[i])]]
 
-            if miniexs.fit_star:
+            elif miniexs.fit_ld and miniexs.fit_star:
 
                 ld = [miniexs.ldgrids[miniexs.filters[i]][0]([Tstar, loggstar, par['feh']])[0], miniexs.ldgrids[miniexs.filters[i]][1]([Tstar, loggstar, par['feh']])[0]]
 
