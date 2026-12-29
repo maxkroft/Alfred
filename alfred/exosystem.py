@@ -1884,7 +1884,7 @@ class ExoSystem:
             self.lin_par_thin = None
 
 
-    def make_results(self, name: str):
+    def make_results(self, name: str, only_dres_planet = False):
         """Converts flat_samples and flat_log_likes into a dict that stores the chains of parameters that were directly fit, as well as the log
         likelihood of each sample. Saves these to the pickle file Output/name_res.p. Accessible through ExoSystem.chains.
 
@@ -1904,22 +1904,24 @@ class ExoSystem:
 
         from astropy.table import Table
 
-        self.res = {}
+        if not only_dres_planet:
 
-        for k, v in self.parnames.items():
+            self.res = {}
 
-            self.res[k] = self.flat_samples[:,v]
+            for k, v in self.parnames.items():
 
-        for i in range(len(self.lin_names)):
+                self.res[k] = self.flat_samples[:,v]
 
-            linpar = self.lin_par_thin[self.lin_names[i]]
-            self.res[self.lin_names[i]] = linpar
+            for i in range(len(self.lin_names)):
 
-        self.res['log_like'] = self.flat_log_likes
+                linpar = self.lin_par_thin[self.lin_names[i]]
+                self.res[self.lin_names[i]] = linpar
 
-        pickle.dump(self.res, open(self.direc+'Output/'+name+'_res.p', 'wb'))
+            self.res['log_like'] = self.flat_log_likes
 
-        self.dres = {}
+            pickle.dump(self.res, open(self.direc+'Output/'+name+'_res.p', 'wb'))
+
+            self.dres = {}
 
         if self.use_priors:
         
@@ -1931,7 +1933,7 @@ class ExoSystem:
 
         n = len(self.res['log_like'])
 
-        if self.fit_star:
+        if self.fit_star and not only_dres_planet:
 
             interp_par = []
             for z in ['eep','log10(age)','feh','plx','AV']:
@@ -1949,12 +1951,12 @@ class ExoSystem:
             self.dres['rstar'] = np.array(self.starmod._derived_samples['radius'])
             self.dres['mstar'] = np.array(self.starmod._derived_samples['mass'])
             self.dres['rhostar'] =  np.array(self.starmod._derived_samples['density'])
-            self.dres['mstar_init'] = np.array(self.starmod._derived_samples['initial_mass'])
             self.dres['Tstar'] = np.array(self.starmod._derived_samples['Teff'])
             self.dres['loggstar'] = np.array(self.starmod._derived_samples['logg'])
             self.dres['Lstar'] = np.array(10**self.starmod._derived_samples['logL'])
             self.dres['Mbolstar'] = np.array(self.starmod._derived_samples['Mbol'])
             self.dres['distance'] = np.array(self.starmod._derived_samples['distance'])
+            self.dres['age'] = 10**self.res['log10(age)'] / 1e9
 
             rstar = self.dres['rstar']
             mstar = self.dres['mstar']
@@ -1970,7 +1972,7 @@ class ExoSystem:
                     self.dres['u1 {0}'.format(filt)] = self.ldgrids[filt][0](interp_input)
                     self.dres['u2 {0}'.format(filt)] = self.ldgrids[filt][1](interp_input)
 
-        else:
+        elif not only_dres_planet:
 
             T = np.random.normal(self.Ts, self.Tserr, n)
             self.dres['Tstar'] = T
@@ -1998,6 +2000,13 @@ class ExoSystem:
             else:
                 mstar = np.random.normal(self.ms, self.mserr, n)
                 self.dres['mstar'] = mstar
+
+        else:
+
+            T = self.dres['Tstar']
+            rstar = self.dres['rstar']
+            mstar = self.dres['mstar']
+            rhostar = self.dres['rhostar']
 
         hasJ = False
         if 'J' in self.magbands:
@@ -2139,7 +2148,15 @@ class ExoSystem:
                     a = ars * rstar / au_to_rsun
                     self.dres['a {0}'.format(i+1)] = a
 
-                if self.is_fit[i] and 'a/rs {0}'.format(i+1) not in self.dres:
+                elif (self.fit_star or self.fit_rhostar) and self.is_rv[i] and self.fit_rv:
+
+                    a = ((mstar + mp*earthm_to_msun) * (p*d_to_yr)**2)**(1/3)
+                    self.dres['a {0}'.format(i+1)] = a
+
+                    ars = a*au_to_rsun / rstar
+                    self.dres['a/rs {0}'.format(i+1)] = ars
+
+                elif not (self.fit_star or self.fit_rhostar) and not (self.is_transit[i] and self.fit_transit):
 
                     a = ((mstar + mp*earthm_to_msun) * (p*d_to_yr)**2)**(1/3)
                     self.dres['a {0}'.format(i+1)] = a
@@ -2194,7 +2211,7 @@ class ExoSystem:
                      'log(rho_gp)': 'days', 'log(sigma_gp)': '', 'gamma': 'm/s', 'gamma_dot': 'm/s/day', 'gamma_ddot': 'm/s/day^2', 'rv_offset': 'm/s',
                      'ra*_offset': 'mas', 'dec_offset': 'mas', 'pmra*': 'mas/yr', 'pmdec': 'mas/yr', 'u1': '', 'u2': '', 'eep': '', 'log10(age)': 'yr',
                      'feh': 'dex', 'plx': 'mas', 'distance': 'pc', 'AV': 'mag', 'rstar': 'Rsun', 'mstar': 'Msun', 'log(rhostar)': 'g/cm^3',
-                     'rhostar': 'g/cm^3', 'mstar_init': 'Msun', 'Tstar': 'K', 'loggstar': 'cm/s^2', 'Lstar': 'Lsun', 'Mbolstar': 'mag', 'P': 'days',
+                     'age': 'Gyr','rhostar': 'g/cm^3', 'Tstar': 'K', 'loggstar': 'cm/s^2', 'Lstar': 'Lsun', 'Mbolstar': 'mag', 'P': 'days',
                      'Rp': 'Rearth', 'a/rs': '', 'a': 'AU', 'i': 'deg', 'e': '', 'w': 'rad', 'K': 'm/s', 'q': '', 'omega': 'rad', 'Mp': 'Mearth',
                      'rhop': 'g/cm^3', 'Mpsini': 'Mearth', 'teq': 'K', 'sinc': 'Searth', 'b': '', 'depth': 'ppm', 'dur': 'hr', 'rhos': 'g/cm^3',
                      'TSM': '', 'Tp': 'BJD-2450000',}
@@ -2222,12 +2239,110 @@ class ExoSystem:
         self.restab = tab
         tab.write(self.direc+'Results/'+name+'.txt', format = 'ascii.fixed_width_two_line', overwrite = True, delimiter = '|', delimiter_pad = ' ', bookend = True)
 
-        run_settings = {'fit_transit': self.fit_transit, 'fit_rv': self.fit_rv, 'fit_gaia': self.fit_gaia, 'fit_star': self.fit_star, 'fit_ld': self.fit_ld, 'fit_rhostar': self.fit_rhostar, 'use_priors': self.use_priors, 'lc_supersample_size': self.lc_supersample_size, 'thin': self.thin, 'fixed': self.fixed}
+        run_settings = {'fit_transit': self.fit_transit, 'fit_rv': self.fit_rv, 'fit_gaia': self.fit_gaia, 'fit_star': self.fit_star, 'fit_ld': self.fit_ld, 'fit_rhostar': self.fit_rhostar, 'use_priors': self.use_priors, 'lc_supersample_size': self.lc_supersample_size, 'thin': self.thin, 'sample_thin': self.sample_thin, 'fixed': self.fixed}
 
         pickle.dump(run_settings, open(self.direc+'Output/'+name+'_run_settings.p', 'wb'))
 
 
-    def make_plots(self, name: str, show_plots: bool = True):
+    def inject_stellar_sys_error(self, name: str, mstar_err: float, rstar_err: float, Tstar_err: float, age_err: float, Lstar_err: float, feh_err: float, show_plots: bool = True, preserve_rhostar: bool | None =  None):
+
+        if not self.fit_star:
+            print('Cannot inject stellar systematic errors unless you fit the star!')
+            return
+
+        n = len(self.dres['mstar'])
+
+        if preserve_rhostar is None:
+            preserve_rhostar = self.check_conserve_rhostar()
+
+        mstar_init = self.dres['mstar'].copy()
+
+        log10_age_err = age_err / (np.median(self.dres['age']) * np.log(10.0))
+
+        self.dres['mstar'] += np.random.normal(0, mstar_err, n)
+        self.dres['Tstar'] += np.random.normal(0, Tstar_err, n)
+        self.res['log10(age)'] += np.random.normal(0, log10_age_err, n)
+        self.dres['Lstar'] += np.maximum(np.random.normal(0, Lstar_err, n), 1e-6)
+        self.res['feh'] += np.random.normal(0, feh_err, n)
+
+        if preserve_rhostar:
+            self.dres['rstar'] = (self.dres['mstar'] / (4/3*np.pi * self.dres['rhostar']/msunrsun3_to_gcm3))**(1/3)
+        else:
+            self.dres['rstar'] += np.random.normal(0, rstar_err, n)
+            self.dres['rhostar'] = self.dres['mstar'] / (4/3*np.pi * self.dres['rstar']**3) * msunrsun3_to_gcm3
+
+        self.dres['loggstar'] = np.log10((constants.G * self.dres['mstar'] / self.dres['rstar']**2 * u.Msun/u.Rsun**2).to(u.cm/u.s**2).value)
+        self.dres['Mbolstar'] = (self.dres['Lstar']*u.Lsun).to(u.M_bol).value
+        self.dres['age'] = 10**self.res['log10(age)'] / 1e9
+
+        if self.fit_ld:
+
+            interp_input = np.array([self.dres['Tstar'], self.dres['loggstar'], self.res['feh']]).T
+
+            for filt in np.unique(self.filters):
+
+                self.dres['u1 {0}'.format(filt)] = self.ldgrids[filt][0](interp_input)
+                self.dres['u2 {0}'.format(filt)] = self.ldgrids[filt][1](interp_input)
+
+        if self.fit_gaia:
+
+            for i in range(self.n):
+
+                if self.is_astro[i]:
+
+                    q = self.dres['q {0}'.format(i+1)] * (mstar_init / self.dres['mstar'])**(1/3)
+                    self.res['log(q) {0}'.format(i+1)] = np.log(q)
+
+        pickle.dump(self.res, open(self.direc+'Output/'+name+'_res.p', 'wb'))
+
+        self.make_results(name, only_dres_planet = True)
+
+        if not os.path.isdir(self.direc+'Plots/'+name):
+            os.mkdir(self.direc+'/Plots/'+name)
+
+        self.make_plots(name, show_plots = show_plots, skip_chains_corners = True, skip_sed = True)
+
+        print('\nResults')
+        self.restab.pprint_all()
+
+
+    def check_conserve_rhostar(self):
+
+        if not self.fit_transit:
+            return False
+
+        conserve = False
+
+        for i in range(self.n):
+
+            if not self.is_transit[i]:
+                continue
+
+            b2 = self.dres['b {0}'.format(i+1)]**2
+
+            if 'log(P) {0}'.format(i+1) in self.fixed:
+                p_col = np.full(b2.shape, self.fixed['log(P) {0}'.format(i+1)])
+            else:
+                p_col = self.res['P {0}'.format(i + 1)] if self.fit_ttv[i] else self.res['log(P) {0}'.format(i + 1)]
+
+            nuisance = [np.ones_like(p_col), p_col]
+            if self.fit_ecc[i]:
+                e = self.dres['e {0}'.format(i+1)]
+                w = self.dres['w {0}'.format(i+1)]
+                nuisance.extend([e*np.cos(w), e*np.sin(w)])
+            X = np.column_stack(nuisance)
+
+            res_b2 = b2 - X @ np.linalg.lstsq(X, b2, rcond=None)[0]
+            res_rho = self.dres['rhostar'] - X @ np.linalg.lstsq(X, self.dres['rhostar'], rcond=None)[0]
+
+            r_partial = np.corrcoef(res_b2, res_rho)[0, 1]
+
+            conserve |= r_partial < -0.5
+
+        return conserve
+
+
+    def make_plots(self, name: str, show_plots = True, skip_chains_corners = False, skip_sed = False):
         """Generates plots for the run, including chains plots, corner plots, and plots of best fit models. When plotting best fit models, also runs
         the corresponding function to generate those best fit models.
 
@@ -2237,37 +2352,39 @@ class ExoSystem:
             show_plots (bool, optional): Whether or not to show plots. Plots are saved regardless. Default is True.
         """
 
-        if self.fit_planets:
+        if not skip_chains_corners:
 
-            self.plot_pl_chains(name, show_plot = show_plots)
+            if self.fit_planets:
 
-        if self.nttv > 0 and self.fit_transit:
+                self.plot_pl_chains(name, show_plot = show_plots)
 
-            self.plot_ttv_chains(name, show_plot = show_plots)
+            if self.nttv > 0 and self.fit_transit:
 
-        if np.any(self.detrend) and self.fit_transit:
+                self.plot_ttv_chains(name, show_plot = show_plots)
 
-            self.plot_det_chains(name, show_plot = show_plots)
+            if np.any(self.detrend) and self.fit_transit:
 
-        if self.fit_star:
+                self.plot_det_chains(name, show_plot = show_plots)
 
-            self.plot_star_chains(name, show_plot = show_plots)
+            if self.fit_star:
 
-        if self.fit_planets:
+                self.plot_star_chains(name, show_plot = show_plots)
 
-            self.plot_big_chains(name)
+            if self.fit_planets:
 
-        if self.fit_planets:
-        
-            self.plot_pl_corner(name, show_plot = show_plots)
+                self.plot_big_chains(name)
 
-        if self.fit_star:
+            if self.fit_planets:
+            
+                self.plot_pl_corner(name, show_plot = show_plots)
 
-            self.plot_star_corner(name, show_plot = show_plots)
+            if self.fit_star:
 
-        if self.fit_planets:
+                self.plot_star_corner(name, show_plot = show_plots)
 
-            self.plot_big_corner(name)
+            if self.fit_planets:
+
+                self.plot_big_corner(name)
 
         if self.fit_transit:
 
@@ -2295,7 +2412,7 @@ class ExoSystem:
 
             self.plot_ttvs(name, show_plot = show_plots)
 
-        if self.fit_star:
+        if self.fit_star and not skip_sed:
 
             self.gen_magfit(name)
 
@@ -2575,6 +2692,8 @@ class ExoSystem:
         self.is_fit = (self.fit_transit & self.is_transit) | (self.fit_rv & self.is_rv) | (self.fit_gaia & self.is_astro)
         if 'thin' in run_settings:
             self.thin = run_settings['thin']
+        if 'sample_thin' in run_settings:
+            self.sample_thin = run_settings['sample_thin']
         if 'fit_rhostar' in run_settings:
             self.fit_rhostar = run_settings['fit_rhostar']
 
