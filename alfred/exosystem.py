@@ -2260,15 +2260,16 @@ class ExoSystem:
         log10_age_err = age_err / (np.median(self.dres['age']) * np.log(10.0))
 
         self.dres['mstar'] += np.random.normal(0, mstar_err, n)
-        self.dres['Tstar'] += np.random.normal(0, Tstar_err, n)
         self.res['log10(age)'] += np.random.normal(0, log10_age_err, n)
         self.dres['Lstar'] += np.maximum(np.random.normal(0, Lstar_err, n), 1e-6)
         self.res['feh'] += np.random.normal(0, feh_err, n)
 
         if preserve_rhostar:
             self.dres['rstar'] = (self.dres['mstar'] / (4/3*np.pi * self.dres['rhostar']/msunrsun3_to_gcm3))**(1/3)
+            self.dres['Tstar'] = ((self.dres['Lstar']*u.Lsun/(constants.sigma_sb*4*np.pi*(self.dres['rstar']*u.Rsun)**2))**(1/4)).to(u.K).value
         else:
             self.dres['rstar'] += np.random.normal(0, rstar_err, n)
+            self.dres['Tstar'] += np.random.normal(0, Tstar_err, n)
             self.dres['rhostar'] = self.dres['mstar'] / (4/3*np.pi * self.dres['rstar']**3) * msunrsun3_to_gcm3
 
         self.dres['loggstar'] = np.log10((constants.G * self.dres['mstar'] / self.dres['rstar']**2 * u.Msun/u.Rsun**2).to(u.cm/u.s**2).value)
