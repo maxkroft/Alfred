@@ -550,7 +550,7 @@ class ExoSystem:
                 Default is 0.01.
 
             nwalk (int, optional): Number of walkers to use for the MCMC. This needs to be at least 2 times the number of free parameters, and usually
-                more with zeus. If nwalk is less than that value, or if nwalk isn't provided, nwalk will be set to exactly 2 times the number of free
+                more with zeus. If nwalk is less than that value, or if nwalk isn't provided, nwalk will be set to exactly 3 times the number of free
                 parameters for emcee and 4 times for zeus.
 
             use_priors (bool, optional): Whether or not to use user specified priors from the init_priors file specified during ExoSystem
@@ -1043,8 +1043,8 @@ class ExoSystem:
             print(self.fixed)
 
         if self.sampler_type == 'emcee':
-            if self.nwalk < len(self.keys) * 2:
-                self.nwalk = len(self.keys) * 2
+            if self.nwalk < len(self.keys) * 3:
+                self.nwalk = len(self.keys) * 3
         elif self.sampler_type == 'zeus':
             if self.nwalk < len(self.keys) * 4:
                 self.nwalk = len(self.keys) * 4
@@ -1513,7 +1513,8 @@ class ExoSystem:
         if self.sampler_type == 'emcee':
 
             sampler_kwargs.update({'log_prob_fn': log_like,
-                                   'parameter_names': self.parnames
+                                   'parameter_names': self.parnames,
+                                   'moves': [(emcee.moves.DEMove(), 0.8),(emcee.moves.DESnookerMove(), 0.2)]
                                    })
 
             run_sample_kwargs.update({'skip_initial_state_check': skip_state_check})
@@ -1647,7 +1648,8 @@ class ExoSystem:
 
         if self.sampler_type == 'emcee':
             sampler_kwargs.update({'log_prob_fn': log_like,
-                                   'parameter_names': self.parnames})
+                                   'parameter_names': self.parnames,
+                                   'moves': [(emcee.moves.DEMove(), 0.8),(emcee.moves.DESnookerMove(), 0.2)]})
 
         elif self.sampler_type == 'zeus':
             sampler_kwargs.update({'logprob_fn': log_like_zeus,
