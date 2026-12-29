@@ -588,7 +588,7 @@ class ExoSystem:
                 Can pass a string, the name of a previous fit run that used fit_star to use the median stellar parameters from that run.
                 
                 Alternatively, can pass an array of length 5 of initial stellar parameters, formatted exactly in this order
-                [eep, log10(age), feh, plx, AV].
+                [eep, log10(age), feh, plx, AV]. Do not guess these, or it may be out of bounds. Use isochrones results.
                 
                 If the run does not exist or star_run is None, runs a star only fit before continuing to get physical starting parameters. Default is None.
             
@@ -1570,11 +1570,11 @@ class ExoSystem:
             last_tau = None
             min_it = int(self.min_nrun/(1-burnfrac))
 
-            with tqdm(total=self.nrun, desc="MCMC Sampling", unit="step") as pbar:
+            with tqdm(total=self.nrun*self.sample_thin, desc="MCMC Sampling", unit="step") as pbar:
 
                 for it, state in enumerate(self.sampler.sample(pos, iterations = self.nrun, **run_sample_kwargs), start = 1):
 
-                    pbar.update(1)
+                    pbar.update(self.sample_thin)
 
                     if it < min_it or it%self.conv_check_inter != 0:
                         continue
@@ -1587,11 +1587,11 @@ class ExoSystem:
                         pbar.set_description(f"MCMC Sampling (𝜏: {last_tau*self.sample_thin:.1f})")
 
                     if conv:
-                        pbar.total = it
+                        pbar.total = it*self.sample_thin
                         
                         if hasattr(pbar, "container"):
-                            pbar.container.children[1].max = it
-                            pbar.container.children[1].value = it
+                            pbar.container.children[1].max = it*self.sample_thin
+                            pbar.container.children[1].value = it*self.sample_thin
                             pbar.container.children[1].bar_style = 'success'
 
                         pbar.refresh()
@@ -1756,6 +1756,9 @@ class ExoSystem:
         elif self.sampler_type == 'zeus':
             import zeus
 
+        nrun = int(nrun/self.sample_thin)
+        min_nrun = max(100, int(min_nrun/self.sample_thin))
+
         miniobj = MiniExoSystem(self)
 
         if self.cores == 0:
@@ -1774,7 +1777,7 @@ class ExoSystem:
         if isinstance(self.nburn, float):
             burnin = int(self.nburn*nprev/(1-self.nburn))
 
-        run_sample_kwargs = {}
+        run_sample_kwargs = {'thin_by': self.sample_thin}
         
         if self.sampler_type == 'emcee':
 
@@ -1821,7 +1824,7 @@ class ExoSystem:
                         conv, last_tau = conv_func(self.sampler, it + nprev, last_tau, burnin, ntau = self.ntau, deltatau = self.dtau)
     
                         if last_tau is not None:
-                            pbar.set_description(f"MCMC Sampling (𝜏: {last_tau:.1f})")
+                            pbar.set_description(f"MCMC Sampling (𝜏: {last_tau*self.sample_thin:.1f})")
     
                         if conv:
                             pbar.total = it*self.sample_thin
@@ -3306,9 +3309,9 @@ class ExoSystem:
 
                 p = y['P {0}'.format(j+1)]
 
-                if 'log(a/rs) {0}'.format(i+1) not in y:
+                if 'log(a/rs) {0}'.format(j+1) not in y:
 
-                    y['log(a/rs) {0}'.format(i+1)] = np.log(y['a/rs {0}'.format(i+1)])
+                    y['log(a/rs) {0}'.format(j+1)] = np.log(y['a/rs {0}'.format(j+1)])
 
         pars = []
         tcs = []
