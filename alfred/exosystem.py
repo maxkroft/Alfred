@@ -2648,7 +2648,7 @@ class ExoSystem:
         magbands = mags['magbands']
         idx = [np.where(magbands == self.magbands[i])[0][0] for i in range(len(self.magbands))]
         self.magfit = mags['magfit'][idx]
-        self.magfiterr = mags['magfiterr'][idx]
+        self.magfiterr = mags['magfiterr'][:,idx]
 
     
     def load_samples(self, name: str):
