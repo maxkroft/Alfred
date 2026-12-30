@@ -2245,6 +2245,8 @@ class ExoSystem:
 
 
     def inject_stellar_sys_error(self, name: str, mstar_err: float, rstar_err: float, Tstar_err: float, age_err: float, Lstar_err: float, feh_err: float, show_plots: bool = True, preserve_rhostar: bool | None =  None):
+        """
+        """
 
         if not self.fit_star:
             print('Cannot inject stellar systematic errors unless you fit the star!')
